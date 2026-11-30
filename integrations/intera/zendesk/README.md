@@ -1,14 +1,15 @@
 # Zendesk
 
-Connects INTERA to Zendesk Support via OAuth 2.0 (relayed automatically through INTERA Core's public `oauth-callback` webhook endpoint with AES-256-GCM encrypted persistent token storage so the companion .NET 11 service requires no public ingress of its own), exposing tickets, ticket metrics, SLA events, comments, satisfaction ratings, groups, users, organizations, forms, and SLA policies.
+Connects INTERA to Zendesk Support via OAuth 2.0 (relayed automatically through INTERA Core's public `oauth-callback` webhook endpoint with AES-256-GCM encrypted persistent token storage so the companion .NET 11 service requires no public ingress of its own), exposing tickets, ticket metrics, SLA cycles and events, comments, audits, attachments, satisfaction ratings, groups, group memberships, users, organizations, forms, and SLA policies.
 
 | | |
 | --- | --- |
 | Catalog id | `intera.zendesk` |
 | Runtime id | `intera-zendesk-integration` |
-| Version | 4.2.0 |
-| INTERA Core | `>=0.5.94` |
+| Version | 4.3.0 |
+| INTERA Core | `>=0.5.177` |
 | Integration Contract | 2 |
+| Provides | `csm@1.0.0` |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`, `data_path: /app/App_Data`) |
 

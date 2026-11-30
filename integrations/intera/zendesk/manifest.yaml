@@ -2,18 +2,19 @@
 # Reference: docs/manifest-reference.md
 id: intera.zendesk
 name: Zendesk
-version: '4.2.0'
+version: '4.3.0'
 runtime_id: intera-zendesk-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.94'
+  intera_min: '0.5.177'
   integration_contract: 2
 categories: [customer-support, monitoring]
 roles: [telecom, logistics, manufacturing, financial, marketplaces]
 capabilities:
   datasources: true
 license: Apache-2.0
+provides: [csm@1.0.0]
 deployment:
   type: docker
   image: ghcr.io/intera-ltd/intera/zendesk@sha256:0000000000000000000000000000000000000000000000000000000000000000

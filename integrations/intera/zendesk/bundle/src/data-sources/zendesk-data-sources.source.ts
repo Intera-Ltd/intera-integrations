@@ -3,6 +3,7 @@ import { readPluginConfig } from '../config';
 import { SOURCE_ID_PREFIX } from '../constants';
 import type { IDataSource, IDataSourceContext, IDataSourceParams } from '../types';
 import { normalizeDataQuery } from '@intera-integrations/shared';
+import { ZENDESK_CSM_PROVISIONS } from './zendesk-csm-provisions';
 import { ZENDESK_SOURCES, type IZendeskSourceDefinition } from './zendesk-sources.generated';
 
 /**
@@ -14,11 +15,13 @@ export function apiPath(definition: IZendeskSourceDefinition): string {
 }
 
 function createDataSource(definition: IZendeskSourceDefinition): IDataSource {
+  const providesGlobal = ZENDESK_CSM_PROVISIONS[definition.apiSource];
   return {
     id: `${SOURCE_ID_PREFIX}${definition.apiSource}`,
     name: definition.name,
     description: definition.description,
     fields: definition.fields,
+    ...(providesGlobal !== undefined ? { providesGlobal } : {}),
     async getData(params: IDataSourceParams, context: IDataSourceContext): Promise<unknown> {
       const query = normalizeDataQuery(params);
       const client = createZendeskClient(readPluginConfig(context));

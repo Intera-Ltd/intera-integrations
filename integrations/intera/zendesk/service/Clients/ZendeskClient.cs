@@ -90,15 +90,16 @@ public sealed class ZendeskClient(
         string itemsProperty,
         int pageSize,
         bool reference,
-        CancellationToken cancellationToken)
+        CancellationToken cancellationToken,
+        string? extraProperty = null)
     {
         var pageQuery = new List<KeyValuePair<string, string>>(query ?? []) { new("page[size]", pageSize.ToString(CultureInfo.InvariantCulture)) };
         var url = BuildUrl(path, pageQuery);
 
         return cache.GetOrAddAsync(
-            $"paged|{itemsProperty}|{url}",
+            $"paged|{itemsProperty}|{extraProperty}|{url}",
             Lifetime(reference),
-            ct => ReadAsync(url, itemsProperty, null, NextOfPaged, stop: null, ct),
+            ct => ReadAsync(url, itemsProperty, extraProperty, NextOfPaged, stop: null, ct),
             cancellationToken);
     }
 

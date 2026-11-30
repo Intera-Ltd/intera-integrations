@@ -43,16 +43,58 @@ const tickets = () => bundle.dataSources.find((s) => s.id === 'zendesk_tickets')
 describe('zendesk bundle contract', () => {
   it('exports manifest, dataSources, getDataSources, provisionInstance, testConnection, and webhook hooks', () => {
     assert.equal(bundle.manifest.id, 'intera-zendesk-integration');
-    assert.equal(bundle.manifest.version, '4.2.0');
-    assert.equal(bundle.manifest.requires.core, '>=0.5.94');
+    assert.equal(bundle.manifest.version, '4.3.0');
+    assert.equal(bundle.manifest.requires.core, '>=0.5.177');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.configSchema, []);
-    assert.ok(bundle.dataSources.length >= 10);
+    assert.equal(bundle.dataSources.length, 15);
     assert.deepEqual(bundle.getDataSources(), bundle.dataSources);
     assert.equal(typeof bundle.testConnection, 'function');
     assert.equal(typeof bundle.provisionInstance, 'function');
     assert.equal(typeof bundle.registerWebhook, 'function');
     assert.equal(typeof bundle.onWebhook, 'function');
+  });
+
+  it('declares injective providesGlobal mappings for all 12 csm@1.0.0 integration standards', () => {
+    const provided = bundle.dataSources.filter((s) => s.providesGlobal !== undefined);
+    assert.equal(provided.length, 12);
+
+    const standardIds = provided.map((s) => s.providesGlobal.integrationStandardId).sort();
+    assert.deepEqual(standardIds, [
+      'csm.customers',
+      'csm.group_memberships',
+      'csm.groups',
+      'csm.request_types',
+      'csm.ticket_attachments',
+      'csm.ticket_comments',
+      'csm.ticket_events',
+      'csm.ticket_metrics',
+      'csm.ticket_satisfaction',
+      'csm.ticket_slas',
+      'csm.tickets',
+      'csm.users',
+    ]);
+
+    for (const source of provided) {
+      const localNames = new Set(source.fields.map((f) => f.name));
+      const entries = Object.entries(source.providesGlobal.fieldMap);
+      assert.ok(entries.length > 0, `${source.id} fieldMap must not be empty`);
+
+      const targets = entries.map(([, localField]) => localField);
+      assert.equal(
+        new Set(targets).size,
+        targets.length,
+        `${source.id} providesGlobal.fieldMap must be injective`,
+      );
+
+      for (const [globalField, localField] of entries) {
+        assert.equal(
+          localNames.has(localField),
+          true,
+          `${source.id} maps global "${globalField}" to unknown local field "${localField}"`,
+        );
+      }
+    }
   });
 
   it('uses intera_service_url and sends Bearer intera_service_token on data queries', async () => {

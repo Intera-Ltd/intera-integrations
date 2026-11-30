@@ -61,7 +61,10 @@ public sealed partial class ZendeskDataService(
             ZendeskSources.Tickets => await LoadTicketsAsync(context, cancellationToken).ConfigureAwait(false),
             ZendeskSources.TicketMetrics => await LoadMetricsAsync(context, cancellationToken).ConfigureAwait(false),
             ZendeskSources.TicketMetricEvents => await LoadMetricEventsAsync(context, cancellationToken).ConfigureAwait(false),
+            ZendeskSources.TicketSla => await LoadTicketSlasAsync(context, cancellationToken).ConfigureAwait(false),
             ZendeskSources.TicketComments => await LoadCommentsAsync(context, cancellationToken).ConfigureAwait(false),
+            ZendeskSources.TicketAudits => await LoadTicketAuditsAsync(context, cancellationToken).ConfigureAwait(false),
+            ZendeskSources.TicketAttachments => await LoadTicketAttachmentsAsync(context, cancellationToken).ConfigureAwait(false),
             ZendeskSources.Users => await LoadUsersAsync(context, cancellationToken).ConfigureAwait(false),
             ZendeskSources.Organizations => await LoadOrganizationsAsync(context, cancellationToken).ConfigureAwait(false),
             ZendeskSources.Groups => await LoadGroupsAsync(context, cancellationToken).ConfigureAwait(false),
@@ -116,9 +119,9 @@ public sealed partial class ZendeskDataService(
         CancellationToken cancellationToken)
     {
         var ids = NumericIds(Keys(query, "ticket_id"));
-        if (ids.Count > 0 && !withMetrics)
+        if (ids.Count > 0)
         {
-            return await ShowManyAsync("api/v2/tickets/show_many", "tickets", ids, cancellationToken).ConfigureAwait(false);
+            return await ShowManyAsync("api/v2/tickets/show_many", "tickets", ids, cancellationToken, withMetrics ? "metric_sets" : null).ConfigureAwait(false);
         }
 
         var (createdFrom, createdTo) = Window(query, "created_at");
@@ -138,25 +141,59 @@ public sealed partial class ZendeskDataService(
                 .ConfigureAwait(false);
         }
 
-        if (!withMetrics && (lower is not null || createdTo is not null || updatedTo is not null))
+        if (lower is not null || createdTo is not null || updatedTo is not null)
         {
             var text = ZendeskSearch.TicketQuery(createdFrom, createdTo, Latest(updatedLower, updatedFrom), updatedTo);
 
-            return await client.GetPagedAsync(
+            var searched = await client.GetPagedAsync(
                 "api/v2/search/export",
                 [Param("query", text), Param("filter[type]", "ticket")],
                 "results",
                 1000,
                 reference: false,
                 cancellationToken).ConfigureAwait(false);
+
+            if (!withMetrics || searched.Items.Count == 0)
+            {
+                return searched;
+            }
+
+            var searchedIds = NumericIds(searched.Items.Select(static item => ZendeskJson.String(item, "id")).OfType<string>());
+            if (searchedIds.Count == 0)
+            {
+                return searched;
+            }
+
+            var withSets = await ShowManyAsync("api/v2/tickets/show_many", "tickets", searchedIds, cancellationToken, "metric_sets").ConfigureAwait(false);
+            return new ZendeskCollection(searched.Items, withSets.Extra, searched.FetchedAt);
         }
 
-        return await client.GetPagedAsync("api/v2/tickets", null, "tickets", PageSize, reference: false, cancellationToken).ConfigureAwait(false);
+        return await client.GetPagedAsync(
+            "api/v2/tickets",
+            withMetrics ? [Param("include", "metric_sets")] : null,
+            "tickets",
+            PageSize,
+            reference: false,
+            cancellationToken,
+            withMetrics ? "metric_sets" : null).ConfigureAwait(false);
     }
 
     private async Task<List<Row>> LoadTicketsAsync(ReadContext context, CancellationToken cancellationToken)
     {
-        var tickets = await ReadTicketsAsync(context.Query, null, withMetrics: false, cancellationToken).ConfigureAwait(false);
+        var needsMetricDates =
+            context.References.Needs("first_response_at")
+            || context.References.Needs("solved_at")
+            || context.References.Needs("closed_at");
+
+        var tickets = await ReadTicketsAsync(context.Query, null, withMetrics: needsMetricDates, cancellationToken).ConfigureAwait(false);
+
+        var metricSets = needsMetricDates
+            ? tickets.Extra
+                .Select(static ms => (TicketId: ZendeskJson.String(ms, "ticket_id"), MetricSet: ms))
+                .Where(static pair => pair.TicketId is not null)
+                .GroupBy(static pair => pair.TicketId!, StringComparer.Ordinal)
+                .ToDictionary(static g => g.Key, static g => g.Last().MetricSet, StringComparer.Ordinal)
+            : null;
 
         var exposed = await ExposedForQueryAsync(context, cancellationToken).ConfigureAwait(false);
         var baseUrl = client.BaseUri.AbsoluteUri;
@@ -168,13 +205,31 @@ public sealed partial class ZendeskDataService(
                 .Select(t =>
                 {
                     var id = ZendeskJson.String(t, "id");
+                    var rawStatus = ZendeskJson.String(t, "status");
+                    var viaChannel = ZendeskJson.String(ZendeskJson.Object(t, "via"), "channel");
+                    var createdAt = ZendeskJson.Timestamp(t, "created_at");
+                    var updatedAt = ZendeskJson.Timestamp(t, "updated_at");
+                    JsonElement? metricSet = id is not null && metricSets is not null && metricSets.TryGetValue(id, out var foundSet)
+                        ? foundSet
+                        : null;
+                    var replyCalendarMinutes = ZendeskJson.Decimal(ZendeskJson.Object(metricSet, "reply_time_in_minutes"), "calendar");
+                    var firstResponseAt = createdAt is { } created && replyCalendarMinutes is { } replyMinutes
+                        ? created.AddMinutes((double)replyMinutes)
+                        : (DateTime?)null;
+                    var solvedAt = ZendeskJson.Timestamp(metricSet, "solved_at");
+                    var closedAt = string.Equals(rawStatus, "closed", StringComparison.OrdinalIgnoreCase)
+                        ? ZendeskJson.Timestamp(metricSet, "status_updated_at") ?? updatedAt
+                        : null;
+
                     var row = new Row
                     {
                         ["ticket_id"] = id,
+                        ["ticket_number"] = id,
                         ["external_id"] = ZendeskJson.String(t, "external_id"),
                         ["subject"] = ZendeskJson.String(t, "subject") ?? ZendeskJson.String(t, "raw_subject"),
                         ["description"] = ZendeskJson.String(t, "description"),
-                        ["status"] = ZendeskJson.String(t, "status"),
+                        ["status"] = rawStatus,
+                        ["csm_status"] = NormalizeStatus(rawStatus),
                         ["custom_status_id"] = ZendeskJson.String(t, "custom_status_id"),
                         ["priority"] = ZendeskJson.String(t, "priority"),
                         ["type"] = ZendeskJson.String(t, "type"),
@@ -188,10 +243,14 @@ public sealed partial class ZendeskDataService(
                         ["brand_id"] = ZendeskJson.String(t, "brand_id"),
                         ["recipient"] = ZendeskJson.String(t, "recipient"),
                         ["tags"] = ZendeskJson.JoinArray(t, "tags"),
-                        ["via_channel"] = ZendeskJson.String(ZendeskJson.Object(t, "via"), "channel"),
+                        ["via_channel"] = viaChannel,
+                        ["csm_channel"] = NormalizeChannel(viaChannel),
                         ["satisfaction_score"] = ZendeskJson.String(ZendeskJson.Object(t, "satisfaction_rating"), "score"),
-                        ["created_at"] = ZendeskJson.Timestamp(t, "created_at"),
-                        ["updated_at"] = ZendeskJson.Timestamp(t, "updated_at"),
+                        ["created_at"] = createdAt,
+                        ["updated_at"] = updatedAt,
+                        ["first_response_at"] = firstResponseAt,
+                        ["solved_at"] = solvedAt,
+                        ["closed_at"] = closedAt,
                         ["due_at"] = ZendeskJson.Timestamp(t, "due_at"),
                         ["has_incidents"] = ZendeskJson.Boolean(t, "has_incidents"),
                         ["is_public"] = ZendeskJson.Boolean(t, "is_public"),
@@ -206,7 +265,7 @@ public sealed partial class ZendeskDataService(
                         }
                     }
 
-                    return Stamp(context, row, ZendeskJson.Timestamp(t, "updated_at"), tickets.FetchedAt);
+                    return Stamp(context, row, updatedAt, tickets.FetchedAt);
                 })
         ];
     }
@@ -381,11 +440,12 @@ public sealed partial class ZendeskDataService(
 
     // ---- Ticket metric events -------------------------------------------------------------------------------
 
-    private async Task<List<Row>> LoadMetricEventsAsync(ReadContext context, CancellationToken cancellationToken)
+    private async Task<(IReadOnlyList<JsonElement> Events, DateTime FetchedAt)> ReadMetricEventsRawAsync(
+        QueryRequest? query,
+        string timeField,
+        CancellationToken cancellationToken)
     {
-        var ids = NumericIds(Keys(context.Query, "ticket_id"));
-        IReadOnlyList<JsonElement> events;
-        DateTime fetchedAt;
+        var ids = NumericIds(Keys(query, "ticket_id"));
 
         if (ids.Count > 0)
         {
@@ -395,28 +455,30 @@ public sealed partial class ZendeskDataService(
             var responses = await FanOutAsync(ids, id => client.TryGetAsync($"api/v2/tickets/{id}/metric_events", null, cancellationToken)).ConfigureAwait(false);
             var present = responses.OfType<ZendeskResponse>().ToList();
 
-            events = [.. present.SelectMany(static response => response.Root.ValueKind == JsonValueKind.Object
+            IReadOnlyList<JsonElement> perTicket = [.. present.SelectMany(static response => response.Root.ValueKind == JsonValueKind.Object
                 ? response.Root.EnumerateObject().Where(static property => property.Value.ValueKind == JsonValueKind.Array).SelectMany(static property => property.Value.EnumerateArray())
                 : [])];
-            fetchedAt = present.Count > 0 ? present.Min(static response => response.FetchedAt) : DateTime.UtcNow;
+            return (perTicket, present.Count > 0 ? present.Min(static response => response.FetchedAt) : DateTime.UtcNow);
         }
-        else
-        {
-            var (from, to) = Window(context.Query, "time");
-            var until = to is { } day ? day.AddDays(2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) : (DateTime?)null;
 
-            var stream = await client.GetStreamAsync(
-                "api/v2/incremental/ticket_metric_events",
-                [Param("start_time", StartTime(from).ToString(CultureInfo.InvariantCulture))],
-                "ticket_metric_events",
-                null,
-                until?.Ticks.ToString(CultureInfo.InvariantCulture),
-                until is { } limit ? page => page.Count > 0 && ZendeskJson.Timestamp(page[^1], "time") > limit : null,
-                cancellationToken).ConfigureAwait(false);
+        var (from, to) = Window(query, timeField);
+        var until = to is { } day ? day.AddDays(2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) : (DateTime?)null;
 
-            events = stream.Items;
-            fetchedAt = stream.FetchedAt;
-        }
+        var stream = await client.GetStreamAsync(
+            "api/v2/incremental/ticket_metric_events",
+            [Param("start_time", StartTime(from).ToString(CultureInfo.InvariantCulture))],
+            "ticket_metric_events",
+            null,
+            until?.Ticks.ToString(CultureInfo.InvariantCulture),
+            until is { } limit ? page => page.Count > 0 && ZendeskJson.Timestamp(page[^1], "time") > limit : null,
+            cancellationToken).ConfigureAwait(false);
+
+        return (stream.Items, stream.FetchedAt);
+    }
+
+    private async Task<List<Row>> LoadMetricEventsAsync(ReadContext context, CancellationToken cancellationToken)
+    {
+        var (events, fetchedAt) = await ReadMetricEventsRawAsync(context.Query, "time", cancellationToken).ConfigureAwait(false);
 
         return
         [
@@ -448,48 +510,71 @@ public sealed partial class ZendeskDataService(
 
     // ---- Ticket comments ------------------------------------------------------------------------------------
 
-    private async Task<List<Row>> LoadCommentsAsync(ReadContext context, CancellationToken cancellationToken)
+    private async Task<List<string>> ResolveTicketIdsForSubresourceAsync(
+        QueryRequest? query,
+        string sourceName,
+        CancellationToken cancellationToken)
     {
-        var ids = NumericIds(Keys(context.Query, "ticket_id"));
+        var ids = NumericIds(Keys(query, "ticket_id"));
 
         if (ids.Count == 0)
         {
-            var (createdFrom, _) = Window(context.Query, "created_at");
+            var (createdFrom, _) = Window(query, "created_at");
             if (createdFrom is null)
             {
                 throw new ZendeskRequestException(
-                    "ticket_comments has no account-wide list (Zendesk serves comments one ticket at a time): filter on ticket_id (= / IN) or give created_at a lower bound, so the tickets updated since can be read.");
+                    $"{sourceName} has no account-wide list (Zendesk serves it one ticket at a time): filter on ticket_id (= / IN) or give created_at a lower bound, so the tickets updated since can be read.");
             }
 
-            // A comment created on or after T makes its ticket updated on or after T.
+            // A comment, attachment or audit created on or after T makes its ticket updated on or after T.
             var tickets = await ReadTicketsAsync(null, createdFrom, withMetrics: false, cancellationToken).ConfigureAwait(false);
             ids = [.. tickets.Items.Select(static t => ZendeskJson.String(t, "id")).OfType<string>().Distinct(StringComparer.Ordinal)];
         }
 
         RequireFanout(ids.Count, "tickets");
+        return ids;
+    }
 
+    private async Task<(IReadOnlyList<string> TicketIds, IReadOnlyList<ZendeskCollection> Collections)> FetchTicketCommentsRawAsync(
+        QueryRequest? query,
+        string sourceName,
+        CancellationToken cancellationToken)
+    {
+        var ids = await ResolveTicketIdsForSubresourceAsync(query, sourceName, cancellationToken).ConfigureAwait(false);
         var collections = await FanOutAsync(
             ids,
             id => client.TryGetPagedAsync($"api/v2/tickets/{id}/comments", "comments", PageSize, cancellationToken)).ConfigureAwait(false);
+
+        return (ids, collections);
+    }
+
+    private async Task<List<Row>> LoadCommentsAsync(ReadContext context, CancellationToken cancellationToken)
+    {
+        var (ids, collections) = await FetchTicketCommentsRawAsync(context.Query, "ticket_comments", cancellationToken).ConfigureAwait(false);
 
         var rows = new List<Row>();
         for (var index = 0; index < ids.Count; index++)
         {
             var collection = collections[index];
-            rows.AddRange(collection.Items.Select(c => Stamp(context, new Row
+            rows.AddRange(collection.Items.Select(c =>
             {
-                ["comment_id"] = ZendeskJson.String(c, "id"),
-                ["ticket_id"] = ids[index],
-                ["audit_id"] = ZendeskJson.String(c, "audit_id"),
-                ["author_id"] = ZendeskJson.String(c, "author_id"),
-                ["public"] = ZendeskJson.Boolean(c, "public"),
-                ["type"] = ZendeskJson.String(c, "type"),
-                ["body"] = ZendeskJson.String(c, "body"),
-                ["plain_body"] = ZendeskJson.String(c, "plain_body"),
-                ["created_at"] = ZendeskJson.Timestamp(c, "created_at"),
-                ["via_channel"] = ZendeskJson.String(ZendeskJson.Object(c, "via"), "channel"),
-                ["attachment_count"] = (decimal)ZendeskJson.Array(c, "attachments").Count()
-            }, ZendeskJson.Timestamp(c, "created_at"), collection.FetchedAt)));
+                var viaChannel = ZendeskJson.String(ZendeskJson.Object(c, "via"), "channel");
+                return Stamp(context, new Row
+                {
+                    ["comment_id"] = ZendeskJson.String(c, "id"),
+                    ["ticket_id"] = ids[index],
+                    ["audit_id"] = ZendeskJson.String(c, "audit_id"),
+                    ["author_id"] = ZendeskJson.String(c, "author_id"),
+                    ["public"] = ZendeskJson.Boolean(c, "public"),
+                    ["type"] = ZendeskJson.String(c, "type"),
+                    ["body"] = ZendeskJson.String(c, "body"),
+                    ["plain_body"] = ZendeskJson.String(c, "plain_body"),
+                    ["created_at"] = ZendeskJson.Timestamp(c, "created_at"),
+                    ["via_channel"] = viaChannel,
+                    ["csm_channel"] = NormalizeChannel(viaChannel),
+                    ["attachment_count"] = (decimal)ZendeskJson.Array(c, "attachments").Count()
+                }, ZendeskJson.Timestamp(c, "created_at"), collection.FetchedAt);
+            }));
         }
 
         return rows;
@@ -561,15 +646,29 @@ public sealed partial class ZendeskDataService(
     private static KeyValuePair<string, string> Param(string name, string value) => new(name, value);
 
     /// <summary>Reads records by id, 100 to a call, from a <c>show_many</c> endpoint.</summary>
-    private async Task<ZendeskCollection> ShowManyAsync(string path, string itemsProperty, IReadOnlyList<string> ids, CancellationToken cancellationToken)
+    private async Task<ZendeskCollection> ShowManyAsync(
+        string path,
+        string itemsProperty,
+        IReadOnlyList<string> ids,
+        CancellationToken cancellationToken,
+        string? extraProperty = null)
     {
         var responses = await FanOutAsync(
             ids.Chunk(100),
-            chunk => client.GetAsync(path, [Param("ids", string.Join(',', chunk))], reference: false, cancellationToken)).ConfigureAwait(false);
+            chunk =>
+            {
+                var parameters = new List<KeyValuePair<string, string>> { Param("ids", string.Join(',', chunk)) };
+                if (extraProperty is not null)
+                {
+                    parameters.Add(Param("include", extraProperty));
+                }
+
+                return client.GetAsync(path, parameters, reference: false, cancellationToken);
+            }).ConfigureAwait(false);
 
         return new ZendeskCollection(
             [.. responses.SelectMany(response => ZendeskJson.Array(response.Root, itemsProperty))],
-            [],
+            extraProperty is null ? [] : [.. responses.SelectMany(response => ZendeskJson.Array(response.Root, extraProperty))],
             responses.Count > 0 ? responses.Min(static response => response.FetchedAt) : DateTime.UtcNow);
     }
 
