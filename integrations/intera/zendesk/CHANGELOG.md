@@ -4,13 +4,19 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [4.3.1] - 2026-11-30
+
+### Changed
+
+- Renamed the Customer Support System integration standard from `csm@1.0.0` to `css@1.0.0` (`provides: [css@1.0.0]`, `providesGlobal` declarations for `css.*`, and normalized columns `css_status`, `css_channel`, `css_role`).
+
 ## [4.3.0] - 2026-11-30
 
 ### Added
 
-- Implemented the Customer Support Management (`csm@1.0.0`) Integration Standard (`provides: [csm@1.0.0]` and `providesGlobal` declarations across 12 datasources: `csm.tickets`, `csm.ticket_metrics`, `csm.ticket_comments`, `csm.ticket_events`, `csm.customers`, `csm.users`, `csm.groups`, `csm.group_memberships`, `csm.request_types`, `csm.ticket_slas`, `csm.ticket_attachments`, and `csm.ticket_satisfaction`; requires Core `>=0.5.177`).
+- Implemented the Customer Support Management (`csm@1.0.0`) Integration Standard (`provides: [csm@1.0.0]` and `providesGlobal` declarations across 12 datasources; requires Core `>=0.5.177`).
 - Added `zendesk_ticket_sla` (aggregated SLA cycles from `ticket_metric_events`), `zendesk_ticket_audits` (flattened field-change audit events), and `zendesk_ticket_attachments` (attachment metadata from ticket comments).
-- Added on-demand `metric_sets` sideloading on `zendesk_tickets` (`first_response_at`, `solved_at`, `closed_at`) and canonical CSM columns (`ticket_number`, `csm_status`, `csm_channel`, `csm_role`, `is_active`, `score_percent`).
+- Added on-demand `metric_sets` sideloading on `zendesk_tickets` (`first_response_at`, `solved_at`, `closed_at`) and canonical columns (`ticket_number`, `csm_status`, `csm_channel`, `csm_role`, `is_active`, `score_percent`).
 
 ## [4.2.0] - 2026-11-24
 

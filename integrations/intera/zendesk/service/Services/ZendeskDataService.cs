@@ -233,7 +233,7 @@ public sealed partial class ZendeskDataService(
                         ["subject"] = ZendeskJson.String(t, "subject") ?? ZendeskJson.String(t, "raw_subject"),
                         ["description"] = ZendeskJson.String(t, "description"),
                         ["status"] = rawStatus,
-                        ["csm_status"] = NormalizeStatus(rawStatus),
+                        ["css_status"] = NormalizeStatus(rawStatus),
                         ["custom_status_id"] = ZendeskJson.String(t, "custom_status_id"),
                         ["priority"] = ZendeskJson.String(t, "priority"),
                         ["type"] = ZendeskJson.String(t, "type"),
@@ -248,7 +248,7 @@ public sealed partial class ZendeskDataService(
                         ["recipient"] = ZendeskJson.String(t, "recipient"),
                         ["tags"] = ZendeskJson.JoinArray(t, "tags"),
                         ["via_channel"] = viaChannel,
-                        ["csm_channel"] = NormalizeChannel(viaChannel),
+                        ["css_channel"] = NormalizeChannel(viaChannel),
                         ["satisfaction_score"] = ZendeskJson.String(ZendeskJson.Object(t, "satisfaction_rating"), "score"),
                         ["created_at"] = createdAt,
                         ["updated_at"] = updatedAt,
@@ -576,7 +576,7 @@ public sealed partial class ZendeskDataService(
                     ["plain_body"] = ZendeskJson.String(c, "plain_body"),
                     ["created_at"] = ZendeskJson.Timestamp(c, "created_at"),
                     ["via_channel"] = viaChannel,
-                    ["csm_channel"] = NormalizeChannel(viaChannel),
+                    ["css_channel"] = NormalizeChannel(viaChannel),
                     ["attachment_count"] = (decimal)ZendeskJson.Array(c, "attachments").Count()
                 }, ZendeskJson.Timestamp(c, "created_at"), collection.FetchedAt);
             }));

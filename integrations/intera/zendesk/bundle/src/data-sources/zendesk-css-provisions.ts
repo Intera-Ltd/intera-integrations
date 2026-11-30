@@ -1,30 +1,30 @@
 import type { IDataSourceGlobalProvision } from '../types';
 
 /**
- * Customer Support Management (`csm@1.0.0`) Integration Standard provisions by
+ * Customer Support System (`css@1.0.0`) Integration Standard provisions by
  * API source id (`ZendeskSources.*`).
  *
  * Every mapped local column exists on the corresponding `zendesk_<apiSource>`
  * datasource and is 1:1 injective (`1 global field ↔ 1 local field`). Optional
- * CSM fields that Zendesk does not expose natively (`ticket_comments.updated_at`,
+ * CSS fields that Zendesk does not expose natively (`ticket_comments.updated_at`,
  * `customers.customer_code/email/phone`, `request_types.description/category`)
  * are intentionally left unmapped so Core's eligibility resolver only blocks
  * metrics that actually reference them.
  */
-export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalProvision>> = {
+export const ZENDESK_CSS_PROVISIONS: Readonly<Record<string, IDataSourceGlobalProvision>> = {
   tickets: {
-    integrationStandardId: 'csm.tickets',
+    integrationStandardId: 'css.tickets',
     fieldMap: {
       ticket_id: 'ticket_id',
       ticket_number: 'ticket_number',
       subject: 'subject',
       description: 'description',
-      status: 'csm_status',
+      status: 'css_status',
       status_original: 'status',
       priority: 'priority',
       type: 'type',
       request_type_id: 'ticket_form_id',
-      channel: 'csm_channel',
+      channel: 'css_channel',
       customer_id: 'organization_id',
       requester_id: 'requester_id',
       assignee_id: 'assignee_id',
@@ -41,7 +41,7 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   ticket_metrics: {
-    integrationStandardId: 'csm.ticket_metrics',
+    integrationStandardId: 'css.ticket_metrics',
     fieldMap: {
       metric_id: 'metric_id',
       ticket_id: 'ticket_id',
@@ -73,7 +73,7 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   ticket_comments: {
-    integrationStandardId: 'csm.ticket_comments',
+    integrationStandardId: 'css.ticket_comments',
     fieldMap: {
       comment_id: 'comment_id',
       ticket_id: 'ticket_id',
@@ -81,11 +81,11 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
       body: 'plain_body',
       is_public: 'public',
       created_at: 'created_at',
-      channel: 'csm_channel',
+      channel: 'css_channel',
     },
   },
   ticket_audits: {
-    integrationStandardId: 'csm.ticket_events',
+    integrationStandardId: 'css.ticket_events',
     fieldMap: {
       event_id: 'event_id',
       ticket_id: 'ticket_id',
@@ -98,7 +98,7 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   organizations: {
-    integrationStandardId: 'csm.customers',
+    integrationStandardId: 'css.customers',
     fieldMap: {
       customer_id: 'organization_id',
       customer_name: 'name',
@@ -110,13 +110,13 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   users: {
-    integrationStandardId: 'csm.users',
+    integrationStandardId: 'css.users',
     fieldMap: {
       user_id: 'user_id',
       user_name: 'name',
       email: 'email',
       phone: 'phone',
-      role: 'csm_role',
+      role: 'css_role',
       customer_id: 'organization_id',
       is_active: 'is_active',
       created_at: 'created_at',
@@ -124,7 +124,7 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   groups: {
-    integrationStandardId: 'csm.groups',
+    integrationStandardId: 'css.groups',
     fieldMap: {
       group_id: 'group_id',
       group_name: 'name',
@@ -133,7 +133,7 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   group_memberships: {
-    integrationStandardId: 'csm.group_memberships',
+    integrationStandardId: 'css.group_memberships',
     fieldMap: {
       membership_id: 'membership_id',
       user_id: 'user_id',
@@ -144,7 +144,7 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   ticket_forms: {
-    integrationStandardId: 'csm.request_types',
+    integrationStandardId: 'css.request_types',
     fieldMap: {
       request_type_id: 'ticket_form_id',
       request_type_name: 'display_name',
@@ -152,7 +152,7 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   ticket_sla: {
-    integrationStandardId: 'csm.ticket_slas',
+    integrationStandardId: 'css.ticket_slas',
     fieldMap: {
       sla_id: 'sla_id',
       ticket_id: 'ticket_id',
@@ -166,7 +166,7 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   ticket_attachments: {
-    integrationStandardId: 'csm.ticket_attachments',
+    integrationStandardId: 'css.ticket_attachments',
     fieldMap: {
       attachment_id: 'attachment_id',
       ticket_id: 'ticket_id',
@@ -179,7 +179,7 @@ export const ZENDESK_CSM_PROVISIONS: Readonly<Record<string, IDataSourceGlobalPr
     },
   },
   satisfaction_ratings: {
-    integrationStandardId: 'csm.ticket_satisfaction',
+    integrationStandardId: 'css.ticket_satisfaction',
     fieldMap: {
       rating_id: 'rating_id',
       ticket_id: 'ticket_id',

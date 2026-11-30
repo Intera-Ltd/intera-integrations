@@ -8,7 +8,7 @@ namespace Intera.Zendesk.Api.Services;
 using Row = Dictionary<string, object?>;
 
 /// <summary>
-/// Customer Support Management (<c>csm</c>) standard sources and value normalizers: aggregated SLA cycles
+/// Customer Support System (<c>css</c>) standard sources and value normalizers: aggregated SLA cycles
 /// (<c>ticket_sla</c>), flattened ticket audit events (<c>ticket_audits</c>), comment attachment metadata
 /// (<c>ticket_attachments</c>), and canonical status / channel / role / CSAT conversions.
 /// </summary>
@@ -64,7 +64,7 @@ public sealed partial class ZendeskDataService
                 var actorId = ZendeskJson.String(audit, "author_id");
                 var createdAt = ZendeskJson.Timestamp(audit, "created_at");
                 var viaChannel = ZendeskJson.String(ZendeskJson.Object(audit, "via"), "channel");
-                var csmChannel = NormalizeChannel(viaChannel);
+                var cssChannel = NormalizeChannel(viaChannel);
 
                 var evIndex = 0;
                 foreach (var ev in ZendeskJson.Array(audit, "events"))
@@ -85,7 +85,7 @@ public sealed partial class ZendeskDataService
                         ["new_value"] = FormatAuditValue(ZendeskJson.Property(ev, "value")),
                         ["created_at"] = createdAt,
                         ["via_channel"] = viaChannel,
-                        ["csm_channel"] = csmChannel
+                        ["css_channel"] = cssChannel
                     }, createdAt, collection.FetchedAt));
                 }
             }
@@ -321,16 +321,16 @@ public sealed partial class ZendeskDataService
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        var csmRoles = Keys(query, "csm_role");
-        if (csmRoles.Count == 0)
+        var cssRoles = Keys(query, "css_role");
+        if (cssRoles.Count == 0)
         {
             return nativeRoles;
         }
 
-        var mappedCsm = new List<string>(csmRoles.Count);
-        foreach (var csmRole in csmRoles)
+        var mappedCss = new List<string>(cssRoles.Count);
+        foreach (var cssRole in cssRoles)
         {
-            var mapped = csmRole.Trim().ToLowerInvariant() switch
+            var mapped = cssRole.Trim().ToLowerInvariant() switch
             {
                 "customer" => "end-user",
                 "agent" => "agent",
@@ -339,19 +339,19 @@ public sealed partial class ZendeskDataService
             };
             if (mapped is null)
             {
-                // Includes 'other' / 'unknown' — do not narrow by csm_role at the HTTP endpoint.
+                // Includes 'other' / 'unknown' — do not narrow by css_role at the HTTP endpoint.
                 return nativeRoles;
             }
 
-            if (!mappedCsm.Contains(mapped, StringComparer.Ordinal))
+            if (!mappedCss.Contains(mapped, StringComparer.Ordinal))
             {
-                mappedCsm.Add(mapped);
+                mappedCss.Add(mapped);
             }
         }
 
         return nativeRoles.Count == 0
-            ? mappedCsm
-            : [.. nativeRoles.Where(role => mappedCsm.Contains(role, StringComparer.Ordinal))];
+            ? mappedCss
+            : [.. nativeRoles.Where(role => mappedCss.Contains(role, StringComparer.Ordinal))];
     }
 
     internal static string? NormalizeStatus(string? status)
