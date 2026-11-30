@@ -47,10 +47,27 @@ agents do not fail with `INTEGRATION_AGENT_IMAGE_PULL_DENIED`.
 
 ## 3. Catalog
 
-The version is uploaded to the Integration Library with the catalog CLI
-`intera-library`, as a draft, and submitted for review. Uploading needs a
-developer account and token in the catalog; INTERA issues them. Ask in an
-issue if you want to publish under your own developer slug.
+The release workflow uploads the version to the Integration Library itself and
+sends it for review (step *Integration Library - upload and submit for review*,
+`scripts/library-publish.sh`). It needs the repository secret
+`INTERA_LIBRARY_TOKEN`: a developer token of the catalog, which INTERA issues
+(at most for 365 days; renew it before it expires). Without the secret the
+release still succeeds and the job shows a warning; then upload by hand as
+below. The release notes are the `## [<version>]` section of the
+integration's `CHANGELOG.md`; a `### Breaking` heading in it marks the version
+as breaking. The repository variable `INTERA_LIBRARY_URL` overrides the
+catalog address (default `https://library.intera-roles.com/api/v1`).
+
+The step is safe to repeat: the same archive again changes nothing, and a
+version already on review or published is not submitted again. A different
+archive for an existing version is refused (409): bump the version.
+
+### By hand
+
+Uploading by hand goes through the catalog CLI `intera-library`, as a draft,
+and is submitted for review. It needs a developer account and token in the
+catalog; INTERA issues them. Ask in an issue if you want to publish under
+your own developer slug.
 
 The CLI works on a **plugin folder**: `manifest.yaml` at the root and the
 built bundle in `dist/`, nothing else. The `deployment.image` in that
@@ -93,8 +110,9 @@ administrator before the update.
 
 On upload the catalog validates `manifest.yaml` and the archive in full and
 rejects unknown categories, a version that does not match and an already
-used version. INTERA reviews the version and publishes it; publishing signs
-the artifact with the INTERA key. Installations verify that signature before
+used version. INTERA reviews the version and publishes it in the INTERA hub
+(Integrations → the integration → Versions → Publish, or Return to draft to
+send it back); publishing signs the artifact with the INTERA key. Installations verify that signature before
 they install anything.
 
 ## 4. Marketplace

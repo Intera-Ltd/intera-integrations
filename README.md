@@ -223,8 +223,11 @@ A version goes **pull request → release → catalog review → Marketplace**.
    GitHub release. New GHCR packages default to private — after the very first
    release of a service integration, switch its GHCR package visibility to
    **Public** so installation agents can pull it without credentials.
-3. **Catalog.** The version is uploaded to the Integration Library with the
-   `intera-library` CLI. It takes a **plugin folder**: `manifest.yaml` with
+3. **Catalog.** The release workflow uploads the archive to the Integration
+   Library and sends it for review (needs the repository secret
+   `INTERA_LIBRARY_TOKEN`, a developer token INTERA issues). Without the secret,
+   or for your own developer slug, upload by hand with the `intera-library`
+   CLI. It takes a **plugin folder**: `manifest.yaml` with
    the real image digest and the built `dist/`, which is exactly the content
    of the release archive.
 
@@ -242,7 +245,8 @@ A version goes **pull request → release → catalog review → Marketplace**.
    account and token, which INTERA issues: ask in a
    [New integration](https://github.com/Intera-Ltd/intera-integrations/issues/new/choose)
    issue.
-4. **Review and Marketplace.** INTERA reviews the version and publishes it;
+4. **Review and Marketplace.** INTERA reviews the version and publishes it
+   in the INTERA hub;
    publishing signs the artifact with the INTERA key, and installations
    verify that signature before installing. The version then appears in
    **Settings → Marketplace** of every compatible installation, and as an

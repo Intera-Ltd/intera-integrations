@@ -218,3 +218,20 @@ jobs:
             fi
           } > notes.md
           gh release create "$TAG" "$ARCHIVE" --title "$TAG" --notes-file notes.md --target "$GITHUB_SHA"
+
+      # Uploads the archive to the Integration Library and sends it for review;
+      # INTERA staff publish it in the hub. Without the secret (forks, or
+      # before INTERA issued a token) the release still succeeds, with a warning.
+      - name: Integration Library - upload and submit for review
+        if: github.event_name == 'push' || inputs.create_release
+        env:
+          INTERA_LIBRARY_TOKEN: ${{ secrets.INTERA_LIBRARY_TOKEN }}
+          INTERA_LIBRARY_URL: ${{ vars.INTERA_LIBRARY_URL }}
+          DIR: ${{ steps.target.outputs.dir }}
+          ARCHIVE: ${{ steps.pack.outputs.archive }}
+        run: |
+          if [ -z "$INTERA_LIBRARY_TOKEN" ]; then
+            echo "::warning::INTERA_LIBRARY_TOKEN is not set: the version is not uploaded to the Integration Library. Upload it with intera-library publish (docs/publishing.md)."
+            exit 0
+          fi
+          scripts/library-publish.sh "$ARCHIVE" "$DIR" | tee -a "$GITHUB_STEP_SUMMARY"
