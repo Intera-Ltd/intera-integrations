@@ -55,24 +55,24 @@ describe('zendesk bundle contract', () => {
     assert.equal(typeof bundle.onWebhook, 'function');
   });
 
-  it('declares injective providesGlobal mappings for all 12 csm@1.0.0 integration standards', () => {
+  it('declares injective providesGlobal mappings for all 12 css@1.0.0 integration standards', () => {
     const provided = bundle.dataSources.filter((s) => s.providesGlobal !== undefined);
     assert.equal(provided.length, 12);
 
     const standardIds = provided.map((s) => s.providesGlobal.integrationStandardId).sort();
     assert.deepEqual(standardIds, [
-      'csm.customers',
-      'csm.group_memberships',
-      'csm.groups',
-      'csm.request_types',
-      'csm.ticket_attachments',
-      'csm.ticket_comments',
-      'csm.ticket_events',
-      'csm.ticket_metrics',
-      'csm.ticket_satisfaction',
-      'csm.ticket_slas',
-      'csm.tickets',
-      'csm.users',
+      'css.customers',
+      'css.group_memberships',
+      'css.groups',
+      'css.request_types',
+      'css.ticket_attachments',
+      'css.ticket_comments',
+      'css.ticket_events',
+      'css.ticket_metrics',
+      'css.ticket_satisfaction',
+      'css.ticket_slas',
+      'css.tickets',
+      'css.users',
     ]);
 
     for (const source of provided) {

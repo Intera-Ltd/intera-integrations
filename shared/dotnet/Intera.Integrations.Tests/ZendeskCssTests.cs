@@ -20,7 +20,7 @@ using Xunit;
 
 namespace Intera.Integrations.Tests;
 
-public sealed class ZendeskCsmTests
+public sealed class ZendeskCssTests
 {
     private const string InboundToken = "zd-service-token";
 
@@ -28,7 +28,7 @@ public sealed class ZendeskCsmTests
     public async Task Tickets_SideloadsMetricSetsOnlyWhenExplicitlyNamed_PushesSolvedClosedBounds_AndCapsShowMany()
     {
         var ct = TestContext.Current.CancellationToken;
-        var tempDir = Path.Combine(Path.GetTempPath(), $"intera-zd-csm-{Guid.NewGuid():N}");
+        var tempDir = Path.Combine(Path.GetTempPath(), $"intera-zd-css-{Guid.NewGuid():N}");
 
         try
         {
@@ -148,7 +148,7 @@ public sealed class ZendeskCsmTests
             var passthroughDoc = await PostQueryAsync(client, "tickets", new { top = 10 }, ct);
             Assert.DoesNotContain(upstream.RequestedUris, u => u!.Query.Contains("include=metric_sets", StringComparison.Ordinal));
             var passthroughRow = passthroughDoc.RootElement.GetProperty("data")[0];
-            Assert.Equal("closed", passthroughRow.GetProperty("csm_status").GetString());
+            Assert.Equal("closed", passthroughRow.GetProperty("css_status").GetString());
             Assert.Equal(JsonValueKind.Null, passthroughRow.GetProperty("closed_at").ValueKind);
 
             // 2. Ordering by first_response_at explicitly names a metric date, sideloads metric_sets, and closed_at without status_updated_at is null.
@@ -162,8 +162,8 @@ public sealed class ZendeskCsmTests
 
             var holdRow = rows.EnumerateArray().Single(r => r.GetProperty("ticket_id").GetString() == "4202");
             Assert.Equal("4202", holdRow.GetProperty("ticket_number").GetString());
-            Assert.Equal("on_hold", holdRow.GetProperty("csm_status").GetString());
-            Assert.Equal("portal", holdRow.GetProperty("csm_channel").GetString());
+            Assert.Equal("on_hold", holdRow.GetProperty("css_status").GetString());
+            Assert.Equal("portal", holdRow.GetProperty("css_channel").GetString());
             Assert.Equal("2026-11-20T10:30:00Z", holdRow.GetProperty("first_response_at").GetDateTimeOffset().ToUniversalTime().ToString("yyyy-MM-ddTHH:mm:ssZ"));
 
             var closedRow = rows.EnumerateArray().Single(r => r.GetProperty("ticket_id").GetString() == "4204");
@@ -373,7 +373,7 @@ public sealed class ZendeskCsmTests
             // 3. users & groups normalizers.
             var usersDoc = await PostQueryAsync(client, "users", new
             {
-                filter = new { type = "condition", field = "csm_role", @operator = "=", value = "customer" }
+                filter = new { type = "condition", field = "css_role", @operator = "=", value = "customer" }
             }, ct);
             Assert.Contains(upstream.RequestedUris, u => u!.Query.Contains("role%5B%5D=end-user", StringComparison.OrdinalIgnoreCase));
             Assert.Equal(2, usersDoc.RootElement.GetProperty("data").GetArrayLength());

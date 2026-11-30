@@ -27,7 +27,7 @@ public sealed partial class ZendeskDataService
         }
         else
         {
-            // role = / IN (and csm_role = / IN when every value maps to a native Zendesk role) goes to the endpoint.
+            // role = / IN (and css_role = / IN when every value maps to a native Zendesk role) goes to the endpoint.
             var roles = ResolveUserRoleFilter(context.Query);
             users = await client.GetPagedAsync(
                 "api/v2/users",
@@ -54,7 +54,7 @@ public sealed partial class ZendeskDataService
                     ["email"] = ZendeskJson.String(u, "email"),
                     ["phone"] = ZendeskJson.String(u, "phone"),
                     ["role"] = rawRole,
-                    ["csm_role"] = NormalizeRole(rawRole),
+                    ["css_role"] = NormalizeRole(rawRole),
                     ["organization_id"] = ZendeskJson.String(u, "organization_id"),
                     ["default_group_id"] = ZendeskJson.String(u, "default_group_id"),
                     ["active"] = active,

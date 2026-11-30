@@ -135,10 +135,10 @@ public static class ZendeskSources
             " Custom fields are `custom_field_<field id>` columns: `Zendesk:TicketCustomFields` names those a whole-row read carries; a query naming one always gets it.",
             [
                 Ticket(), T("ticket_number", "Ticket number"), T("external_id", "External ID"), T("subject", "Subject"), T("description", "Description"),
-                T("status", "Status"), T("csm_status", "CSM status"), T("custom_status_id", "Custom status ID"), T("priority", "Priority"), T("type", "Type"),
+                T("status", "Status"), T("css_status", "CSS status"), T("custom_status_id", "Custom status ID"), T("priority", "Priority"), T("type", "Type"),
                 User("requester_id", "Requester ID"), User("submitter_id", "Submitter ID"), User("assignee_id", "Assignee ID"), Group(), Organization(),
                 Ticket("problem_id", "Problem ticket ID"), Form(), T("brand_id", "Brand ID"), T("recipient", "Recipient"), T("tags", "Tags"),
-                T("via_channel", "Channel"), T("csm_channel", "CSM channel"), T("satisfaction_score", "Satisfaction score"),
+                T("via_channel", "Channel"), T("css_channel", "CSS channel"), T("satisfaction_score", "Satisfaction score"),
                 D("created_at", "Created"), D("updated_at", "Updated"), D("first_response_at", "First response"), D("solved_at", "Solved"), D("closed_at", "Closed"),
                 D("due_at", "Due"), F("has_incidents", "Has incidents"), F("is_public", "Has public comments"), T("url", "Agent URL")
             ],
@@ -182,7 +182,7 @@ public static class ZendeskSources
             [
                 T("comment_id", "Comment ID"), Ticket(), T("audit_id", "Audit ID"), User("author_id", "Author ID"), F("public", "Public"),
                 T("type", "Type"), T("body", "Body"), T("plain_body", "Plain body"), D("created_at", "Created"), T("via_channel", "Channel"),
-                T("csm_channel", "CSM channel"), N("attachment_count", "Attachments")
+                T("css_channel", "CSS channel"), N("attachment_count", "Attachments")
             ]),
 
         Source(TicketAudits, "Ticket audits",
@@ -190,7 +190,7 @@ public static class ZendeskSources
             [
                 T("event_id", "Event ID"), T("audit_id", "Audit ID"), Ticket(), User("actor_id", "Actor ID"), T("event_type", "Event type"),
                 T("field_name", "Field name"), T("old_value", "Previous value"), T("new_value", "New value"), D("created_at", "Created"),
-                T("via_channel", "Channel"), T("csm_channel", "CSM channel")
+                T("via_channel", "Channel"), T("css_channel", "CSS channel")
             ]),
 
         Source(TicketAttachments, "Ticket attachments",
@@ -216,10 +216,10 @@ public static class ZendeskSources
             ]),
 
         Source(Users, "Users",
-            "Customers and support staff (`GET /api/v2/users`); `role` is `end-user`, `agent` or `admin`. A filter on `role` or `csm_role` (= / IN) narrows the read." + BoundNote,
+            "Customers and support staff (`GET /api/v2/users`); `role` is `end-user`, `agent` or `admin`. A filter on `role` or `css_role` (= / IN) narrows the read." + BoundNote,
             [
                 User("user_id", "User ID"), T("external_id", "External ID"), T("name", "Name"), T("email", "Email"), T("phone", "Phone"),
-                T("role", "Role"), T("csm_role", "CSM role"),
+                T("role", "Role"), T("css_role", "CSS role"),
                 Organization(), new("default_group_id", ZendeskFieldType.Text, "Default group ID", Groups, "group_id", "name"),
                 F("active", "Active"), F("suspended", "Suspended"), F("is_active", "Active and not suspended"), F("verified", "Verified"),
                 T("time_zone", "Time zone"), T("locale", "Locale"), D("last_login_at", "Last login"), D("created_at", "Created"),

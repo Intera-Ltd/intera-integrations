@@ -8,9 +8,9 @@ version follows [Semantic Versioning](https://semver.org/).
 
 ### Added
 
-- Implemented the Customer Support Management (`csm@1.0.0`) Integration Standard (`provides: [csm@1.0.0]` and `providesGlobal` declarations across 12 datasources: `csm.tickets`, `csm.ticket_metrics`, `csm.ticket_comments`, `csm.ticket_events`, `csm.customers`, `csm.users`, `csm.groups`, `csm.group_memberships`, `csm.request_types`, `csm.ticket_slas`, `csm.ticket_attachments`, and `csm.ticket_satisfaction`; requires Core `>=0.5.177`).
+- Implemented the Customer Support System (`css@1.0.0`) Integration Standard (`provides: [css@1.0.0]` and `providesGlobal` declarations across 12 datasources: `css.tickets`, `css.ticket_metrics`, `css.ticket_comments`, `css.ticket_events`, `css.customers`, `css.users`, `css.groups`, `css.group_memberships`, `css.request_types`, `css.ticket_slas`, `css.ticket_attachments`, and `css.ticket_satisfaction`; requires Core `>=0.5.177`).
 - Added `zendesk_ticket_sla` (aggregated SLA cycles from `ticket_metric_events`), `zendesk_ticket_audits` (flattened field-change audit events), and `zendesk_ticket_attachments` (attachment metadata from ticket comments).
-- Added on-demand `metric_sets` sideloading on `zendesk_tickets` (`first_response_at`, `solved_at`, `closed_at`) and canonical CSM columns (`ticket_number`, `csm_status`, `csm_channel`, `csm_role`, `is_active`, `score_percent`).
+- Added on-demand `metric_sets` sideloading on `zendesk_tickets` (`first_response_at`, `solved_at`, `closed_at`) and canonical CSS columns (`ticket_number`, `css_status`, `css_channel`, `css_role`, `is_active`, `score_percent`).
 
 ## [4.2.0] - 2026-11-24
 

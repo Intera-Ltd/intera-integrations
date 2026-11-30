@@ -9,7 +9,7 @@ Connects INTERA to Zendesk Support via OAuth 2.0 (relayed automatically through 
 | Version | 4.3.0 |
 | INTERA Core | `>=0.5.177` |
 | Integration Contract | 2 |
-| Provides | `csm@1.0.0` |
+| Provides | `css@1.0.0` |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`, `data_path: /app/App_Data`) |
 
