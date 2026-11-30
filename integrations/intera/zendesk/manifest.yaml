@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.zendesk
 name: Zendesk
-version: '4.3.0'
+version: '4.3.1'
 runtime_id: intera-zendesk-integration
 developer:
   id: intera
