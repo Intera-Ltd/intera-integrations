@@ -18,7 +18,7 @@ const target = join(dirname(fileURLToPath(import.meta.url)), '..', 'src', 'data-
 
 const TYPES = { Text: 'string', Number: 'number', Date: 'date', Flag: 'boolean' };
 
-const response = await fetch(`${baseUrl}/api/Schema/sources`, { headers: { Authorization: `Bearer ${token}` } });
+const response = await fetch(`${baseUrl}/api/Schema/sources`, { headers: { 'X-Access-Token': token } });
 if (!response.ok) {
   throw new Error(`GET /api/Schema/sources answered ${response.status}: ${await response.text()}`);
 }

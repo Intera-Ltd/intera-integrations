@@ -146,7 +146,7 @@ public sealed partial class ZendeskDataService
     private async Task<List<Row>> LoadSatisfactionRatingsAsync(ReadContext context, CancellationToken cancellationToken)
     {
         var (from, to) = Window(context.Query, "created_at");
-        var parameters = new List<KeyValuePair<string, string>>();
+        var parameters = new List<KeyValuePair<string, string>> { Param("score", "received") };
 
         if (from is not null)
         {
@@ -161,9 +161,16 @@ public sealed partial class ZendeskDataService
         var ratings = await client.GetPagedAsync(
             "api/v2/satisfaction_ratings", parameters, "satisfaction_ratings", PageSize, reference: false, cancellationToken).ConfigureAwait(false);
 
+        var latestPerTicket = ratings.Items
+            .Where(static r => NormalizeSatisfactionScore(ZendeskJson.String(r, "score")) is not null)
+            .OrderBy(static r => ZendeskJson.Timestamp(r, "updated_at") ?? ZendeskJson.Timestamp(r, "created_at") ?? DateTime.MinValue)
+            .ThenBy(static r => long.TryParse(ZendeskJson.String(r, "id"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0L)
+            .GroupBy(static r => ZendeskJson.String(r, "ticket_id") ?? $"__rating:{ZendeskJson.String(r, "id")}", StringComparer.Ordinal)
+            .Select(static g => g.Last());
+
         return
         [
-            .. ratings.Items.Select(r =>
+            .. latestPerTicket.Select(r =>
             {
                 var score = ZendeskJson.String(r, "score");
                 return Stamp(context, new Row

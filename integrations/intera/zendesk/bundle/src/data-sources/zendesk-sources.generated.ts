@@ -14,7 +14,7 @@ export const ZENDESK_SOURCES: IZendeskSourceDefinition[] = [
   {
     apiSource: 'tickets',
     name: 'Tickets',
-    description: 'Support tickets (`GET /api/v2/tickets`; with `Zendesk:UseIncrementalExport` the Incremental Export API, and a bound on `created_at` / `updated_at` is pushed to the Search export or to the export\'s `start_time`). Deleted tickets are not returned. There is no implicit date window: a read is bounded by the filter, and one past `Zendesk:MaxRecordsPerRead` (200 000) records is refused. Custom fields are `custom_field_<field id>` columns: `Zendesk:TicketCustomFields` names those a whole-row read carries; a query naming one always gets it.',
+    description: 'Support tickets (`GET /api/v2/tickets`; with `Zendesk:UseIncrementalExport` the Incremental Export API, and a bound on `created_at` / `updated_at` — or a lower bound on `solved_at` / `closed_at` — is pushed to the Search export or to the export\'s `start_time`). Deleted tickets are not returned. `first_response_at` (rounded to the minute), `solved_at` and `closed_at` come from `metric_sets`, sideloaded only when the query names one of them. There is no implicit date window: a read is bounded by the filter, and one past `Zendesk:MaxRecordsPerRead` (200 000) records is refused. Custom fields are `custom_field_<field id>` columns: `Zendesk:TicketCustomFields` names those a whole-row read carries; a query naming one always gets it.',
     fields: [
       { name: 'ticket_id', type: 'string', label: 'Ticket ID', lookup: { datasource: 'zendesk_tickets', valueField: 'ticket_id', labelField: 'subject' } },
       { name: 'ticket_number', type: 'string', label: 'Ticket number' },
@@ -119,7 +119,7 @@ export const ZENDESK_SOURCES: IZendeskSourceDefinition[] = [
   {
     apiSource: 'ticket_sla',
     name: 'Ticket SLA',
-    description: 'One row per ticket SLA measurement cycle (`(ticket_id, metric, instance_id)`), aggregated from Zendesk\'s `ticket_metric_events` stream (`GET /api/v2/incremental/ticket_metric_events`, or `GET /tickets/{id}/metric_events` when `ticket_id` = / IN). A lower bound on `started_at` narrows the stream. There is no implicit date window: a read is bounded by the filter, and one past `Zendesk:MaxRecordsPerRead` (200 000) records is refused.',
+    description: 'One row per ticket SLA measurement cycle (`(ticket_id, metric, instance_id)`), aggregated from Zendesk\'s `ticket_metric_events` stream (`GET /api/v2/incremental/ticket_metric_events`, or `GET /tickets/{id}/metric_events` when `ticket_id` = / IN). A lower bound on `started_at` starts the stream there and drops cycles that began earlier. There is no implicit date window: a read is bounded by the filter, and one past `Zendesk:MaxRecordsPerRead` (200 000) records is refused.',
     fields: [
       { name: 'sla_id', type: 'string', label: 'SLA ID' },
       { name: 'ticket_id', type: 'string', label: 'Ticket ID', lookup: { datasource: 'zendesk_tickets', valueField: 'ticket_id', labelField: 'subject' } },
@@ -340,7 +340,7 @@ export const ZENDESK_SOURCES: IZendeskSourceDefinition[] = [
   {
     apiSource: 'satisfaction_ratings',
     name: 'Satisfaction ratings',
-    description: 'Customer satisfaction (CSAT) per ticket (`GET /api/v2/satisfaction_ratings`); `score` is good, bad, offered, unoffered. A window on `created_at` is passed to the endpoint as `start_time` / `end_time`. Needs the Customer Satisfaction feature of the plan. There is no implicit date window: a read is bounded by the filter, and one past `Zendesk:MaxRecordsPerRead` (200 000) records is refused.',
+    description: 'Customer satisfaction (CSAT), latest received rating per ticket (`GET /api/v2/satisfaction_ratings?score=received`); `score` is `good` or `bad`. A window on `created_at` is passed to the endpoint as `start_time` / `end_time`. Needs the Customer Satisfaction feature of the plan. There is no implicit date window: a read is bounded by the filter, and one past `Zendesk:MaxRecordsPerRead` (200 000) records is refused.',
     fields: [
       { name: 'rating_id', type: 'string', label: 'Rating ID' },
       { name: 'ticket_id', type: 'string', label: 'Ticket ID', lookup: { datasource: 'zendesk_tickets', valueField: 'ticket_id', labelField: 'subject' } },

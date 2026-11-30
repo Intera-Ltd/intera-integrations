@@ -131,7 +131,7 @@ public static class ZendeskSources
     public static readonly IReadOnlyList<ZendeskSource> All =
     [
         Source(Tickets, "Tickets",
-            "Support tickets (`GET /api/v2/tickets`; with `Zendesk:UseIncrementalExport` the Incremental Export API, and a bound on `created_at` / `updated_at` is pushed to the Search export or to the export's `start_time`). Deleted tickets are not returned." + BoundNote +
+            "Support tickets (`GET /api/v2/tickets`; with `Zendesk:UseIncrementalExport` the Incremental Export API, and a bound on `created_at` / `updated_at` — or a lower bound on `solved_at` / `closed_at` — is pushed to the Search export or to the export's `start_time`). Deleted tickets are not returned. `first_response_at` (rounded to the minute), `solved_at` and `closed_at` come from `metric_sets`, sideloaded only when the query names one of them." + BoundNote +
             " Custom fields are `custom_field_<field id>` columns: `Zendesk:TicketCustomFields` names those a whole-row read carries; a query naming one always gets it.",
             [
                 Ticket(), T("ticket_number", "Ticket number"), T("external_id", "External ID"), T("subject", "Subject"), T("description", "Description"),
@@ -170,7 +170,7 @@ public static class ZendeskSources
             ]),
 
         Source(TicketSla, "Ticket SLA",
-            "One row per ticket SLA measurement cycle (`(ticket_id, metric, instance_id)`), aggregated from Zendesk's `ticket_metric_events` stream (`GET /api/v2/incremental/ticket_metric_events`, or `GET /tickets/{id}/metric_events` when `ticket_id` = / IN). A lower bound on `started_at` narrows the stream." + BoundNote,
+            "One row per ticket SLA measurement cycle (`(ticket_id, metric, instance_id)`), aggregated from Zendesk's `ticket_metric_events` stream (`GET /api/v2/incremental/ticket_metric_events`, or `GET /tickets/{id}/metric_events` when `ticket_id` = / IN). A lower bound on `started_at` starts the stream there and drops cycles that began earlier." + BoundNote,
             [
                 T("sla_id", "SLA ID"), Ticket(), T("sla_name", "SLA metric"), T("sla_policy_id", "SLA policy ID"), T("sla_policy_title", "SLA policy"),
                 F("business_hours", "SLA in business hours"), N("target_minutes", "Target, minutes"), N("elapsed_minutes", "Elapsed, minutes"),
@@ -249,7 +249,7 @@ public static class ZendeskSources
             ]),
 
         Source(SatisfactionRatings, "Satisfaction ratings",
-            "Customer satisfaction (CSAT) per ticket (`GET /api/v2/satisfaction_ratings`); `score` is good, bad, offered, unoffered. A window on `created_at` is passed to the endpoint as `start_time` / `end_time`. Needs the Customer Satisfaction feature of the plan." + BoundNote,
+            "Customer satisfaction (CSAT), latest received rating per ticket (`GET /api/v2/satisfaction_ratings?score=received`); `score` is `good` or `bad`. A window on `created_at` is passed to the endpoint as `start_time` / `end_time`. Needs the Customer Satisfaction feature of the plan." + BoundNote,
             [
                 T("rating_id", "Rating ID"), Ticket(), User("requester_id", "Requester ID"), User("assignee_id", "Assignee ID"), Group(),
                 T("score", "Score"), N("score_percent", "Score (0-100)"), T("comment", "Comment"), T("reason", "Reason"), T("reason_id", "Reason ID"),

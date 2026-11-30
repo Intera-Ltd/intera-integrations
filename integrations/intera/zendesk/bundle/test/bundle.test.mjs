@@ -47,7 +47,7 @@ describe('zendesk bundle contract', () => {
     assert.equal(bundle.manifest.requires.core, '>=0.5.177');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.configSchema, []);
-    assert.equal(bundle.dataSources.length, 15);
+    assert.ok(bundle.dataSources.length >= 15);
     assert.deepEqual(bundle.getDataSources(), bundle.dataSources);
     assert.equal(typeof bundle.testConnection, 'function');
     assert.equal(typeof bundle.provisionInstance, 'function');

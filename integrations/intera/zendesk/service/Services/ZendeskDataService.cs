@@ -126,7 +126,10 @@ public sealed partial class ZendeskDataService(
 
         var (createdFrom, createdTo) = Window(query, "created_at");
         var (updatedLower, updatedTo) = Window(query, "updated_at");
-        var lower = Latest(createdFrom, updatedLower, updatedFrom);
+        var (solvedFrom, _) = Window(query, "solved_at");
+        var (closedFrom, _) = Window(query, "closed_at");
+        var effectiveUpdatedFrom = Latest(updatedLower, updatedFrom, solvedFrom, closedFrom);
+        var lower = Latest(createdFrom, effectiveUpdatedFrom);
 
         if (Options.UseIncrementalExport)
         {
@@ -143,7 +146,7 @@ public sealed partial class ZendeskDataService(
 
         if (lower is not null || createdTo is not null || updatedTo is not null)
         {
-            var text = ZendeskSearch.TicketQuery(createdFrom, createdTo, Latest(updatedLower, updatedFrom), updatedTo);
+            var text = ZendeskSearch.TicketQuery(createdFrom, createdTo, effectiveUpdatedFrom, updatedTo);
 
             var searched = await client.GetPagedAsync(
                 "api/v2/search/export",
@@ -164,6 +167,7 @@ public sealed partial class ZendeskDataService(
                 return searched;
             }
 
+            RequireFanout((searchedIds.Count + 99) / 100, "100-ticket show_many batches");
             var withSets = await ShowManyAsync("api/v2/tickets/show_many", "tickets", searchedIds, cancellationToken, "metric_sets").ConfigureAwait(false);
             return new ZendeskCollection(searched.Items, withSets.Extra, searched.FetchedAt);
         }
@@ -181,9 +185,9 @@ public sealed partial class ZendeskDataService(
     private async Task<List<Row>> LoadTicketsAsync(ReadContext context, CancellationToken cancellationToken)
     {
         var needsMetricDates =
-            context.References.Needs("first_response_at")
-            || context.References.Needs("solved_at")
-            || context.References.Needs("closed_at");
+            context.References.Mentions("first_response_at")
+            || context.References.Mentions("solved_at")
+            || context.References.Mentions("closed_at");
 
         var tickets = await ReadTicketsAsync(context.Query, null, withMetrics: needsMetricDates, cancellationToken).ConfigureAwait(false);
 
@@ -218,7 +222,7 @@ public sealed partial class ZendeskDataService(
                         : (DateTime?)null;
                     var solvedAt = ZendeskJson.Timestamp(metricSet, "solved_at");
                     var closedAt = string.Equals(rawStatus, "closed", StringComparison.OrdinalIgnoreCase)
-                        ? ZendeskJson.Timestamp(metricSet, "status_updated_at") ?? updatedAt
+                        ? ZendeskJson.Timestamp(metricSet, "status_updated_at")
                         : null;
 
                     var row = new Row
@@ -443,6 +447,7 @@ public sealed partial class ZendeskDataService(
     private async Task<(IReadOnlyList<JsonElement> Events, DateTime FetchedAt)> ReadMetricEventsRawAsync(
         QueryRequest? query,
         string timeField,
+        bool stopAtUpperBound,
         CancellationToken cancellationToken)
     {
         var ids = NumericIds(Keys(query, "ticket_id"));
@@ -462,7 +467,7 @@ public sealed partial class ZendeskDataService(
         }
 
         var (from, to) = Window(query, timeField);
-        var until = to is { } day ? day.AddDays(2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) : (DateTime?)null;
+        var until = stopAtUpperBound && to is { } day ? day.AddDays(2).ToDateTime(TimeOnly.MinValue, DateTimeKind.Utc) : (DateTime?)null;
 
         var stream = await client.GetStreamAsync(
             "api/v2/incremental/ticket_metric_events",
@@ -478,7 +483,7 @@ public sealed partial class ZendeskDataService(
 
     private async Task<List<Row>> LoadMetricEventsAsync(ReadContext context, CancellationToken cancellationToken)
     {
-        var (events, fetchedAt) = await ReadMetricEventsRawAsync(context.Query, "time", cancellationToken).ConfigureAwait(false);
+        var (events, fetchedAt) = await ReadMetricEventsRawAsync(context.Query, "time", stopAtUpperBound: true, cancellationToken).ConfigureAwait(false);
 
         return
         [

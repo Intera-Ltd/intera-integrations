@@ -16,7 +16,7 @@ public sealed partial class ZendeskDataService
 {
     private async Task<List<Row>> LoadTicketSlasAsync(ReadContext context, CancellationToken cancellationToken)
     {
-        var (events, fetchedAt) = await ReadMetricEventsRawAsync(context.Query, "started_at", cancellationToken).ConfigureAwait(false);
+        var (events, fetchedAt) = await ReadMetricEventsRawAsync(context.Query, "started_at", stopAtUpperBound: false, cancellationToken).ConfigureAwait(false);
 
         var rows = new List<Row>();
         var groups = events
@@ -32,8 +32,8 @@ public sealed partial class ZendeskDataService
         {
             var ordered = group
                 .Select(static item => item.Event)
-                .OrderBy(static e => ZendeskJson.Timestamp(e, "time") ?? DateTime.MinValue)
-                .ThenBy(static e => long.TryParse(ZendeskJson.String(e, "id"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0L)
+                .OrderBy(static e => long.TryParse(ZendeskJson.String(e, "id"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : long.MaxValue)
+                .ThenBy(static e => ZendeskJson.Timestamp(e, "time") ?? DateTime.MinValue)
                 .ToList();
 
             var row = FoldSlaCycle(context, group.Key.TicketId, group.Key.Metric, group.Key.InstanceId, ordered, fetchedAt);
@@ -136,8 +136,11 @@ public sealed partial class ZendeskDataService
         IReadOnlyList<JsonElement> events,
         DateTime fetchedAt)
     {
+        var hasActivate = false;
         var hasSla = false;
         var isBreached = false;
+        DateTime? scheduledBreachAt = null;
+        DateTime? breachOccurredAt = null;
         DateTime? startedAt = null;
         DateTime? completedAt = null;
         DateTime? latestEventAt = null;
@@ -161,15 +164,22 @@ public sealed partial class ZendeskDataService
 
             var type = ZendeskJson.String(e, "type");
             var time = ZendeskJson.Timestamp(e, "time");
-            if (time is { } moment)
+            var isBreachEvent = string.Equals(type, "breach", StringComparison.OrdinalIgnoreCase);
+            if (!isBreachEvent && time is { } moment)
             {
                 latestEventAt = moment;
-                startedAt ??= moment;
             }
 
             if (ZendeskJson.Object(e, "sla") is { } sla)
             {
                 hasSla = true;
+                if (scheduledBreachAt is { } prevBreach && time is { } applyAt && prevBreach <= applyAt)
+                {
+                    isBreached = true;
+                    breachOccurredAt = prevBreach;
+                }
+
+                scheduledBreachAt = null;
                 var policy = ZendeskJson.Object(sla, "policy");
                 policyId = ZendeskJson.String(policy, "id") ?? policyId;
                 policyTitle = ZendeskJson.String(policy, "title") ?? policyTitle;
@@ -185,14 +195,23 @@ public sealed partial class ZendeskDataService
 
             if (string.Equals(type, "activate", StringComparison.OrdinalIgnoreCase))
             {
+                hasActivate = true;
                 completedAt = null;
                 if (time is { } activatedAt)
                 {
+                    startedAt ??= activatedAt;
                     activeSince ??= activatedAt;
                 }
             }
             else if (string.Equals(type, "pause", StringComparison.OrdinalIgnoreCase))
             {
+                if (scheduledBreachAt is { } prevBreach && time is { } pauseAt && prevBreach <= pauseAt)
+                {
+                    isBreached = true;
+                    breachOccurredAt = prevBreach;
+                }
+
+                scheduledBreachAt = null;
                 if (activeSince is { } start && time is { } pausedAt && pausedAt > start)
                 {
                     openCalendarMinutes += (decimal)(pausedAt - start).TotalMinutes;
@@ -203,6 +222,13 @@ public sealed partial class ZendeskDataService
             else if (string.Equals(type, "fulfill", StringComparison.OrdinalIgnoreCase))
             {
                 completedAt = time;
+                if (scheduledBreachAt is { } prevBreach && time is { } fulfillAt && prevBreach <= fulfillAt)
+                {
+                    isBreached = true;
+                    breachOccurredAt = prevBreach;
+                }
+
+                scheduledBreachAt = null;
                 if (activeSince is { } start && time is { } fulfilledAt && fulfilledAt > start)
                 {
                     openCalendarMinutes += (decimal)(fulfilledAt - start).TotalMinutes;
@@ -210,16 +236,39 @@ public sealed partial class ZendeskDataService
 
                 activeSince = null;
             }
-            else if (string.Equals(type, "breach", StringComparison.OrdinalIgnoreCase))
+            else if (isBreachEvent)
             {
-                hasSla = true;
-                isBreached = true;
+                if (completedAt is { } done)
+                {
+                    if (time is { } breachAt && breachAt <= done)
+                    {
+                        isBreached = true;
+                        breachOccurredAt = breachAt;
+                    }
+                }
+                else
+                {
+                    scheduledBreachAt = time;
+                }
             }
         }
 
-        if (!hasSla)
+        // Drop cycles whose initial `activate` predates the incremental stream's `start_time`.
+        if (!hasSla || !hasActivate)
         {
             return null;
+        }
+
+        var cutoff = completedAt ?? fetchedAt;
+        if (scheduledBreachAt is { } pendingBreach && pendingBreach <= cutoff)
+        {
+            isBreached = true;
+            breachOccurredAt = pendingBreach;
+        }
+
+        if (breachOccurredAt is { } bAt && (latestEventAt is null || bAt > latestEventAt))
+        {
+            latestEventAt = bAt;
         }
 
         if (completedAt is null && activeSince is { } runningStart && fetchedAt > runningStart)
