@@ -62,7 +62,10 @@ public static class ZendeskSources
     public const string Tickets = "tickets";
     public const string TicketMetrics = "ticket_metrics";
     public const string TicketMetricEvents = "ticket_metric_events";
+    public const string TicketSla = "ticket_sla";
     public const string TicketComments = "ticket_comments";
+    public const string TicketAudits = "ticket_audits";
+    public const string TicketAttachments = "ticket_attachments";
     public const string TicketFields = "ticket_fields";
     public const string TicketForms = "ticket_forms";
     public const string Users = "users";
@@ -98,6 +101,9 @@ public static class ZendeskSources
     private static ZendeskField Ticket(string name = "ticket_id", string label = "Ticket ID") =>
         new(name, ZendeskFieldType.Text, label, Tickets, "ticket_id", "subject");
 
+    private static ZendeskField Comment(string name = "comment_id", string label = "Comment ID") =>
+        new(name, ZendeskFieldType.Text, label, TicketComments, "comment_id", "comment_id");
+
     private static ZendeskField Form() =>
         new("ticket_form_id", ZendeskFieldType.Text, "Ticket form ID", TicketForms, "ticket_form_id", "name");
 
@@ -125,14 +131,15 @@ public static class ZendeskSources
     public static readonly IReadOnlyList<ZendeskSource> All =
     [
         Source(Tickets, "Tickets",
-            "Support tickets (`GET /api/v2/tickets`; with `Zendesk:UseIncrementalExport` the Incremental Export API, and a bound on `created_at` / `updated_at` is pushed to the Search export or to the export's `start_time`). Deleted tickets are not returned." + BoundNote +
+            "Support tickets (`GET /api/v2/tickets`; with `Zendesk:UseIncrementalExport` the Incremental Export API, and a bound on `created_at` / `updated_at` — or a lower bound on `solved_at` / `closed_at` — is pushed to the Search export or to the export's `start_time`). Deleted tickets are not returned. `first_response_at` (rounded to the minute), `solved_at` and `closed_at` come from `metric_sets`, sideloaded only when the query names one of them." + BoundNote +
             " Custom fields are `custom_field_<field id>` columns: `Zendesk:TicketCustomFields` names those a whole-row read carries; a query naming one always gets it.",
             [
-                Ticket(), T("external_id", "External ID"), T("subject", "Subject"), T("description", "Description"), T("status", "Status"),
-                T("custom_status_id", "Custom status ID"), T("priority", "Priority"), T("type", "Type"), User("requester_id", "Requester ID"),
-                User("submitter_id", "Submitter ID"), User("assignee_id", "Assignee ID"), Group(), Organization(),
+                Ticket(), T("ticket_number", "Ticket number"), T("external_id", "External ID"), T("subject", "Subject"), T("description", "Description"),
+                T("status", "Status"), T("csm_status", "CSM status"), T("custom_status_id", "Custom status ID"), T("priority", "Priority"), T("type", "Type"),
+                User("requester_id", "Requester ID"), User("submitter_id", "Submitter ID"), User("assignee_id", "Assignee ID"), Group(), Organization(),
                 Ticket("problem_id", "Problem ticket ID"), Form(), T("brand_id", "Brand ID"), T("recipient", "Recipient"), T("tags", "Tags"),
-                T("via_channel", "Channel"), T("satisfaction_score", "Satisfaction score"), D("created_at", "Created"), D("updated_at", "Updated"),
+                T("via_channel", "Channel"), T("csm_channel", "CSM channel"), T("satisfaction_score", "Satisfaction score"),
+                D("created_at", "Created"), D("updated_at", "Updated"), D("first_response_at", "First response"), D("solved_at", "Solved"), D("closed_at", "Closed"),
                 D("due_at", "Due"), F("has_incidents", "Has incidents"), F("is_public", "Has public comments"), T("url", "Agent URL")
             ],
             customFields: true),
@@ -162,12 +169,35 @@ public static class ZendeskSources
                 N("status_calendar_minutes", "Elapsed, calendar minutes"), N("status_business_minutes", "Elapsed, business minutes")
             ]),
 
+        Source(TicketSla, "Ticket SLA",
+            "One row per ticket SLA measurement cycle (`(ticket_id, metric, instance_id)`), aggregated from Zendesk's `ticket_metric_events` stream (`GET /api/v2/incremental/ticket_metric_events`, or `GET /tickets/{id}/metric_events` when `ticket_id` = / IN). A lower bound on `started_at` starts the stream there and drops cycles that began earlier." + BoundNote,
+            [
+                T("sla_id", "SLA ID"), Ticket(), T("sla_name", "SLA metric"), T("sla_policy_id", "SLA policy ID"), T("sla_policy_title", "SLA policy"),
+                F("business_hours", "SLA in business hours"), N("target_minutes", "Target, minutes"), N("elapsed_minutes", "Elapsed, minutes"),
+                N("remaining_minutes", "Remaining, minutes"), F("is_breached", "Breached"), D("started_at", "Started"), D("completed_at", "Completed")
+            ]),
+
         Source(TicketComments, "Ticket comments",
             "**Heavy and sensitive.** Public replies and private internal notes, one call per ticket (`GET /api/v2/tickets/{id}/comments`) — there is no account-wide comment list. A read needs `ticket_id` = / IN, or a lower bound on `created_at` (the tickets updated since are read); at most `Zendesk:MaxFanoutTickets` tickets a read.",
             [
                 T("comment_id", "Comment ID"), Ticket(), T("audit_id", "Audit ID"), User("author_id", "Author ID"), F("public", "Public"),
                 T("type", "Type"), T("body", "Body"), T("plain_body", "Plain body"), D("created_at", "Created"), T("via_channel", "Channel"),
-                N("attachment_count", "Attachments")
+                T("csm_channel", "CSM channel"), N("attachment_count", "Attachments")
+            ]),
+
+        Source(TicketAudits, "Ticket audits",
+            "**Heavy.** Field changes and recorded ticket events, one call per ticket (`GET /api/v2/tickets/{id}/audits`) — one row per event inside an audit. A read needs `ticket_id` = / IN, or a lower bound on `created_at` (the tickets updated since are read); at most `Zendesk:MaxFanoutTickets` tickets a read.",
+            [
+                T("event_id", "Event ID"), T("audit_id", "Audit ID"), Ticket(), User("actor_id", "Actor ID"), T("event_type", "Event type"),
+                T("field_name", "Field name"), T("old_value", "Previous value"), T("new_value", "New value"), D("created_at", "Created"),
+                T("via_channel", "Channel"), T("csm_channel", "CSM channel")
+            ]),
+
+        Source(TicketAttachments, "Ticket attachments",
+            "**Heavy.** Metadata of files attached to ticket comments (`GET /api/v2/tickets/{id}/comments`, without downloading file bytes). A read needs `ticket_id` = / IN, or a lower bound on `created_at` (the tickets updated since are read); at most `Zendesk:MaxFanoutTickets` tickets a read.",
+            [
+                T("attachment_id", "Attachment ID"), Ticket(), Comment(), T("file_name", "File name"), T("content_type", "Content type"),
+                N("size_bytes", "Size, bytes"), T("download_url", "Download URL"), F("is_inline", "Inline"), D("created_at", "Created")
             ]),
 
         Source(TicketFields, "Ticket fields",
@@ -186,12 +216,14 @@ public static class ZendeskSources
             ]),
 
         Source(Users, "Users",
-            "Customers and support staff (`GET /api/v2/users`); `role` is `end-user`, `agent` or `admin`. A filter on `role` (= / IN) narrows the read." + BoundNote,
+            "Customers and support staff (`GET /api/v2/users`); `role` is `end-user`, `agent` or `admin`. A filter on `role` or `csm_role` (= / IN) narrows the read." + BoundNote,
             [
-                User("user_id", "User ID"), T("external_id", "External ID"), T("name", "Name"), T("email", "Email"), T("phone", "Phone"), T("role", "Role"),
+                User("user_id", "User ID"), T("external_id", "External ID"), T("name", "Name"), T("email", "Email"), T("phone", "Phone"),
+                T("role", "Role"), T("csm_role", "CSM role"),
                 Organization(), new("default_group_id", ZendeskFieldType.Text, "Default group ID", Groups, "group_id", "name"),
-                F("active", "Active"), F("suspended", "Suspended"), F("verified", "Verified"), T("time_zone", "Time zone"), T("locale", "Locale"),
-                D("last_login_at", "Last login"), D("created_at", "Created"), D("updated_at", "Updated"), T("tags", "Tags"), T("user_fields", "User fields (JSON)")
+                F("active", "Active"), F("suspended", "Suspended"), F("is_active", "Active and not suspended"), F("verified", "Verified"),
+                T("time_zone", "Time zone"), T("locale", "Locale"), D("last_login_at", "Last login"), D("created_at", "Created"),
+                D("updated_at", "Updated"), T("tags", "Tags"), T("user_fields", "User fields (JSON)")
             ]),
 
         Source(Organizations, "Organizations",
@@ -205,8 +237,8 @@ public static class ZendeskSources
         Source(Groups, "Groups",
             "Support teams / queues (`GET /api/v2/groups`).",
             [
-                Group(), T("name", "Name"), T("description", "Description"), F("is_default", "Default"), F("deleted", "Deleted"), F("is_public", "Public"),
-                D("created_at", "Created"), D("updated_at", "Updated")
+                Group(), T("name", "Name"), T("description", "Description"), F("is_default", "Default"), F("deleted", "Deleted"),
+                F("is_active", "Active"), F("is_public", "Public"), D("created_at", "Created"), D("updated_at", "Updated")
             ]),
 
         Source(GroupMemberships, "Group memberships",
@@ -217,10 +249,10 @@ public static class ZendeskSources
             ]),
 
         Source(SatisfactionRatings, "Satisfaction ratings",
-            "Customer satisfaction (CSAT) per ticket (`GET /api/v2/satisfaction_ratings`); `score` is good, bad, offered, unoffered. A window on `created_at` is passed to the endpoint as `start_time` / `end_time`. Needs the Customer Satisfaction feature of the plan." + BoundNote,
+            "Customer satisfaction (CSAT), latest received rating per ticket (`GET /api/v2/satisfaction_ratings?score=received`); `score` is `good` or `bad`. A window on `created_at` is passed to the endpoint as `start_time` / `end_time`. Needs the Customer Satisfaction feature of the plan." + BoundNote,
             [
                 T("rating_id", "Rating ID"), Ticket(), User("requester_id", "Requester ID"), User("assignee_id", "Assignee ID"), Group(),
-                T("score", "Score"), T("comment", "Comment"), T("reason", "Reason"), T("reason_id", "Reason ID"),
+                T("score", "Score"), N("score_percent", "Score (0-100)"), T("comment", "Comment"), T("reason", "Reason"), T("reason_id", "Reason ID"),
                 D("created_at", "Created"), D("updated_at", "Updated")
             ]),
 

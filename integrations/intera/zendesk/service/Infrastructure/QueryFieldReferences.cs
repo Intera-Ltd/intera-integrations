@@ -25,6 +25,9 @@ public sealed class QueryFieldReferences
 
     public IReadOnlyCollection<string> Fields => fields;
 
+    /// <summary>Whether the query explicitly names <paramref name="field"/> in a filter, order, group or expression.</summary>
+    public bool Mentions(string field) => fields.Contains(field);
+
     /// <summary>Whether the answer may depend on <paramref name="field"/>.</summary>
     public bool Needs(string field) => IsPassthrough || fields.Contains(field);
 

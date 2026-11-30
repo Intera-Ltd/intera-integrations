@@ -322,11 +322,17 @@ export interface IDataSourcePage {
 
 export type IDataPage = IDataSourcePage;
 
+export interface IDataSourceGlobalProvision {
+  integrationStandardId: string;
+  fieldMap: Record<string, string>;
+}
+
 export interface IDataSource {
   id: string;
   name: string;
   description?: string;
   fields: IDataSourceFieldDescriptor[];
+  providesGlobal?: IDataSourceGlobalProvision;
   getData(
     params: IDataSourceParams,
     context: IDataSourceContext,

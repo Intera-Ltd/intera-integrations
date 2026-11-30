@@ -27,8 +27,8 @@ public sealed partial class ZendeskDataService
         }
         else
         {
-            // role = / IN goes to the endpoint; a value Zendesk does not know would be refused, so only real roles are sent.
-            var roles = Keys(context.Query, "role").Where(role => Roles.Contains(role, StringComparer.OrdinalIgnoreCase)).Select(static role => role.ToLowerInvariant()).ToList();
+            // role = / IN (and csm_role = / IN when every value maps to a native Zendesk role) goes to the endpoint.
+            var roles = ResolveUserRoleFilter(context.Query);
             users = await client.GetPagedAsync(
                 "api/v2/users",
                 [.. roles.Select(role => Param("role[]", role))],
@@ -40,27 +40,36 @@ public sealed partial class ZendeskDataService
 
         return
         [
-            .. users.Items.DistinctBy(static user => ZendeskJson.String(user, "id")).Select(u => Stamp(context, new Row
+            .. users.Items.DistinctBy(static user => ZendeskJson.String(user, "id")).Select(u =>
             {
-                ["user_id"] = ZendeskJson.String(u, "id"),
-                ["external_id"] = ZendeskJson.String(u, "external_id"),
-                ["name"] = ZendeskJson.String(u, "name"),
-                ["email"] = ZendeskJson.String(u, "email"),
-                ["phone"] = ZendeskJson.String(u, "phone"),
-                ["role"] = ZendeskJson.String(u, "role"),
-                ["organization_id"] = ZendeskJson.String(u, "organization_id"),
-                ["default_group_id"] = ZendeskJson.String(u, "default_group_id"),
-                ["active"] = ZendeskJson.Boolean(u, "active"),
-                ["suspended"] = ZendeskJson.Boolean(u, "suspended"),
-                ["verified"] = ZendeskJson.Boolean(u, "verified"),
-                ["time_zone"] = ZendeskJson.String(u, "time_zone"),
-                ["locale"] = ZendeskJson.String(u, "locale"),
-                ["last_login_at"] = ZendeskJson.Timestamp(u, "last_login_at"),
-                ["created_at"] = ZendeskJson.Timestamp(u, "created_at"),
-                ["updated_at"] = ZendeskJson.Timestamp(u, "updated_at"),
-                ["tags"] = ZendeskJson.JoinArray(u, "tags"),
-                ["user_fields"] = ZendeskJson.ObjectText(u, "user_fields")
-            }, ZendeskJson.Timestamp(u, "updated_at"), users.FetchedAt))
+                var rawRole = ZendeskJson.String(u, "role");
+                var active = ZendeskJson.Boolean(u, "active");
+                var suspended = ZendeskJson.Boolean(u, "suspended");
+
+                return Stamp(context, new Row
+                {
+                    ["user_id"] = ZendeskJson.String(u, "id"),
+                    ["external_id"] = ZendeskJson.String(u, "external_id"),
+                    ["name"] = ZendeskJson.String(u, "name"),
+                    ["email"] = ZendeskJson.String(u, "email"),
+                    ["phone"] = ZendeskJson.String(u, "phone"),
+                    ["role"] = rawRole,
+                    ["csm_role"] = NormalizeRole(rawRole),
+                    ["organization_id"] = ZendeskJson.String(u, "organization_id"),
+                    ["default_group_id"] = ZendeskJson.String(u, "default_group_id"),
+                    ["active"] = active,
+                    ["suspended"] = suspended,
+                    ["is_active"] = (active ?? false) && !(suspended ?? false),
+                    ["verified"] = ZendeskJson.Boolean(u, "verified"),
+                    ["time_zone"] = ZendeskJson.String(u, "time_zone"),
+                    ["locale"] = ZendeskJson.String(u, "locale"),
+                    ["last_login_at"] = ZendeskJson.Timestamp(u, "last_login_at"),
+                    ["created_at"] = ZendeskJson.Timestamp(u, "created_at"),
+                    ["updated_at"] = ZendeskJson.Timestamp(u, "updated_at"),
+                    ["tags"] = ZendeskJson.JoinArray(u, "tags"),
+                    ["user_fields"] = ZendeskJson.ObjectText(u, "user_fields")
+                }, ZendeskJson.Timestamp(u, "updated_at"), users.FetchedAt);
+            })
         ];
     }
 
@@ -96,17 +105,22 @@ public sealed partial class ZendeskDataService
 
         return
         [
-            .. groups.Items.Select(g => Stamp(context, new Row
+            .. groups.Items.Select(g =>
             {
-                ["group_id"] = ZendeskJson.String(g, "id"),
-                ["name"] = ZendeskJson.String(g, "name"),
-                ["description"] = ZendeskJson.String(g, "description"),
-                ["is_default"] = ZendeskJson.Boolean(g, "default"),
-                ["deleted"] = ZendeskJson.Boolean(g, "deleted") ?? false,
-                ["is_public"] = ZendeskJson.Boolean(g, "is_public"),
-                ["created_at"] = ZendeskJson.Timestamp(g, "created_at"),
-                ["updated_at"] = ZendeskJson.Timestamp(g, "updated_at")
-            }, ZendeskJson.Timestamp(g, "updated_at"), groups.FetchedAt))
+                var deleted = ZendeskJson.Boolean(g, "deleted") ?? false;
+                return Stamp(context, new Row
+                {
+                    ["group_id"] = ZendeskJson.String(g, "id"),
+                    ["name"] = ZendeskJson.String(g, "name"),
+                    ["description"] = ZendeskJson.String(g, "description"),
+                    ["is_default"] = ZendeskJson.Boolean(g, "default"),
+                    ["deleted"] = deleted,
+                    ["is_active"] = !deleted,
+                    ["is_public"] = ZendeskJson.Boolean(g, "is_public"),
+                    ["created_at"] = ZendeskJson.Timestamp(g, "created_at"),
+                    ["updated_at"] = ZendeskJson.Timestamp(g, "updated_at")
+                }, ZendeskJson.Timestamp(g, "updated_at"), groups.FetchedAt);
+            })
         ];
     }
 
@@ -132,7 +146,7 @@ public sealed partial class ZendeskDataService
     private async Task<List<Row>> LoadSatisfactionRatingsAsync(ReadContext context, CancellationToken cancellationToken)
     {
         var (from, to) = Window(context.Query, "created_at");
-        var parameters = new List<KeyValuePair<string, string>>();
+        var parameters = new List<KeyValuePair<string, string>> { Param("score", "received") };
 
         if (from is not null)
         {
@@ -147,22 +161,34 @@ public sealed partial class ZendeskDataService
         var ratings = await client.GetPagedAsync(
             "api/v2/satisfaction_ratings", parameters, "satisfaction_ratings", PageSize, reference: false, cancellationToken).ConfigureAwait(false);
 
+        var latestPerTicket = ratings.Items
+            .Where(static r => NormalizeSatisfactionScore(ZendeskJson.String(r, "score")) is not null)
+            .OrderBy(static r => ZendeskJson.Timestamp(r, "updated_at") ?? ZendeskJson.Timestamp(r, "created_at") ?? DateTime.MinValue)
+            .ThenBy(static r => long.TryParse(ZendeskJson.String(r, "id"), NumberStyles.Integer, CultureInfo.InvariantCulture, out var id) ? id : 0L)
+            .GroupBy(static r => ZendeskJson.String(r, "ticket_id") ?? $"__rating:{ZendeskJson.String(r, "id")}", StringComparer.Ordinal)
+            .Select(static g => g.Last());
+
         return
         [
-            .. ratings.Items.Select(r => Stamp(context, new Row
+            .. latestPerTicket.Select(r =>
             {
-                ["rating_id"] = ZendeskJson.String(r, "id"),
-                ["ticket_id"] = ZendeskJson.String(r, "ticket_id"),
-                ["requester_id"] = ZendeskJson.String(r, "requester_id"),
-                ["assignee_id"] = ZendeskJson.String(r, "assignee_id"),
-                ["group_id"] = ZendeskJson.String(r, "group_id"),
-                ["score"] = ZendeskJson.String(r, "score"),
-                ["comment"] = ZendeskJson.String(r, "comment"),
-                ["reason"] = ZendeskJson.String(r, "reason"),
-                ["reason_id"] = ZendeskJson.String(r, "reason_code") ?? ZendeskJson.String(r, "reason_id"),
-                ["created_at"] = ZendeskJson.Timestamp(r, "created_at"),
-                ["updated_at"] = ZendeskJson.Timestamp(r, "updated_at")
-            }, ZendeskJson.Timestamp(r, "updated_at"), ratings.FetchedAt))
+                var score = ZendeskJson.String(r, "score");
+                return Stamp(context, new Row
+                {
+                    ["rating_id"] = ZendeskJson.String(r, "id"),
+                    ["ticket_id"] = ZendeskJson.String(r, "ticket_id"),
+                    ["requester_id"] = ZendeskJson.String(r, "requester_id"),
+                    ["assignee_id"] = ZendeskJson.String(r, "assignee_id"),
+                    ["group_id"] = ZendeskJson.String(r, "group_id"),
+                    ["score"] = score,
+                    ["score_percent"] = NormalizeSatisfactionScore(score),
+                    ["comment"] = ZendeskJson.String(r, "comment"),
+                    ["reason"] = ZendeskJson.String(r, "reason"),
+                    ["reason_id"] = ZendeskJson.String(r, "reason_code") ?? ZendeskJson.String(r, "reason_id"),
+                    ["created_at"] = ZendeskJson.Timestamp(r, "created_at"),
+                    ["updated_at"] = ZendeskJson.Timestamp(r, "updated_at")
+                }, ZendeskJson.Timestamp(r, "updated_at"), ratings.FetchedAt);
+            })
         ];
     }
 
