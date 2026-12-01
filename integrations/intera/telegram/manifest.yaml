@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.telegram
 name: Telegram
-version: '1.0.5'
+version: '1.0.6'
 # Same id as the bundle that INTERA shipped before the Library, so existing
 # connections are adopted by Marketplace instead of being duplicated.
 runtime_id: telegram-transport
