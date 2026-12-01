@@ -4,6 +4,13 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.4.1] - 2026-12-01
+
+### Changed
+
+- Narrowed catalog `categories` to `[project-management]` so `intera.jira` represents Jira Project Management while `intera.jira-service-management` covers Customer Support.
+- Extracted shared Atlassian 3LO OAuth, JQL, ADF-to-text, JSON, response caching, and query field-reference helpers into `Intera.Common`.
+
 ## [3.4.0] - 2026-11-24
 
 ### Changed

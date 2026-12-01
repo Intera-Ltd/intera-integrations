@@ -1,8 +1,15 @@
+using Intera.Common.Infrastructure.Atlassian;
+
 namespace Intera.Jira.Api.Options;
 
-public sealed class JiraOptions
+public sealed class JiraOptions : IAtlassianOAuthOptions
 {
     public const string SectionName = "Jira";
+    public const string ClientName = "jira";
+
+    public string SectionPrefix => SectionName;
+
+    public string HttpClientName => ClientName;
 
     /// <summary>The gateway every data read goes through: <c>{ApiGatewayUrl}/ex/jira/{cloudId}/rest/…</c>.</summary>
     public string ApiGatewayUrl { get; set; } = "https://api.atlassian.com";

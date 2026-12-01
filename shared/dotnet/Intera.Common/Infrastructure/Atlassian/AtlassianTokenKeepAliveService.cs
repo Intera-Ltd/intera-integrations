@@ -1,21 +1,17 @@
-using Intera.Jira.Api.Options;
+using Microsoft.Extensions.Hosting;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 
-namespace Intera.Jira.Api.Services;
+namespace Intera.Common.Infrastructure.Atlassian;
 
 /// <summary>
-/// Refreshes the stored grant once it is <c>Jira:RefreshTokenKeepAliveDays</c> old, so a deployment nobody queries
-/// for three months does not lose its Jira connection: a rotating refresh token unused for 90 days expires, and only a person
-/// signing in to Atlassian again could then restore it.
+/// Periodically refreshes an idle Atlassian OAuth 2.0 rotating refresh token before its 90-day inactivity expiry.
 /// </summary>
-/// <remarks>
-/// Copied from XeroTokenKeepAliveService (Xero: 60 days, Atlassian: 90 days of inactivity). A failure is
-/// only logged: the next query surfaces the same problem as a 401 with what to do about it.
-/// </remarks>
-public sealed class JiraTokenKeepAliveService(
-    JiraTokenService tokens,
-    IOptionsMonitor<JiraOptions> options,
-    ILogger<JiraTokenKeepAliveService> logger) : BackgroundService
+public sealed class AtlassianTokenKeepAliveService<TOptions>(
+    AtlassianTokenService<TOptions> tokens,
+    IOptionsMonitor<TOptions> options,
+    ILogger<AtlassianTokenKeepAliveService<TOptions>> logger) : BackgroundService
+    where TOptions : class, IAtlassianOAuthOptions
 {
     private static readonly TimeSpan CheckInterval = TimeSpan.FromHours(6);
 
@@ -35,7 +31,7 @@ public sealed class JiraTokenKeepAliveService(
             }
             catch (Exception exception)
             {
-                logger.LogWarning(exception, "Keeping the Jira grant alive failed; the next query will report why.");
+                logger.LogWarning(exception, "Keeping the {Provider} grant alive failed; the next query will report why.", options.CurrentValue.ProviderName);
             }
         }
         while (await timer.WaitForNextTickAsync(stoppingToken).ConfigureAwait(false));
@@ -43,8 +39,9 @@ public sealed class JiraTokenKeepAliveService(
 
     private async Task RefreshIfStaleAsync(CancellationToken cancellationToken)
     {
-        var days = options.CurrentValue.RefreshTokenKeepAliveDays;
-        if (days <= 0)
+        var current = options.CurrentValue;
+        var days = current.RefreshTokenKeepAliveDays;
+        if (days <= 0 || string.IsNullOrWhiteSpace(current.ClientId) || string.IsNullOrWhiteSpace(current.ClientSecret))
         {
             return;
         }
@@ -55,7 +52,7 @@ public sealed class JiraTokenKeepAliveService(
             return;
         }
 
-        logger.LogInformation("The Jira grant was last refreshed {LastRefresh:u}; refreshing to keep it alive.", lastRefresh);
+        logger.LogInformation("The {Provider} grant was last refreshed {LastRefresh:u}; refreshing to keep it alive.", current.ProviderName, lastRefresh);
         await tokens.RefreshAsync(cancellationToken).ConfigureAwait(false);
     }
 }

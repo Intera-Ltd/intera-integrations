@@ -1,16 +1,11 @@
 using Intera.Common.Models.Query;
 
-namespace Intera.Jira.Api.Infrastructure;
+namespace Intera.Common.Infrastructure.Query;
 
 /// <summary>
 /// Which fields a query touches — in its filter, its expressions (aggregates, their per-row filters and
 /// expressions, math), its order and its explicit grouping — and whether it asks for rows as they are.
 /// </summary>
-/// <remarks>
-/// Used to fetch only what a query needs from Jira: a custom field costs payload on every issue of a search, and a
-/// board's filter costs one more call per board, so neither is read for a query that never mentions it. A
-/// passthrough query (no <c>result</c>) mentions nothing and needs everything.
-/// </remarks>
 public sealed class QueryFieldReferences
 {
     private readonly HashSet<string> fields = new(StringComparer.OrdinalIgnoreCase);
@@ -24,6 +19,9 @@ public sealed class QueryFieldReferences
     public bool IsPassthrough { get; }
 
     public IReadOnlyCollection<string> Fields => fields;
+
+    /// <summary>Whether the query explicitly names <paramref name="field"/> in a filter, order, group or expression.</summary>
+    public bool Mentions(string field) => fields.Contains(field);
 
     /// <summary>Whether the answer may depend on <paramref name="field"/>.</summary>
     public bool Needs(string field) => IsPassthrough || fields.Contains(field);

@@ -26,6 +26,7 @@
     <ProjectReference Include="..\..\..\integrations\intera\business-central\service\Intera.BusinessCentral.Api.csproj" />
     <ProjectReference Include="..\..\..\integrations\intera\eurobank\service\Intera.Eurobank.Api.csproj" />
     <ProjectReference Include="..\..\..\integrations\intera\jira\service\Intera.Jira.Api.csproj" />
+    <ProjectReference Include="..\..\..\integrations\intera\jira-service-management\service\Intera.JiraServiceManagement.Api.csproj" />
     <ProjectReference Include="..\..\..\integrations\intera\revolut\service\Intera.Revolut.Api.csproj" />
     <ProjectReference Include="..\..\..\integrations\intera\salesforce\service\Intera.Salesforce.Api.csproj" />
     <ProjectReference Include="..\..\..\integrations\intera\soft1\service\Intera.Soft1.Api.csproj" />

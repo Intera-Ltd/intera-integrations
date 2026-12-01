@@ -1,28 +1,21 @@
 using Intera.Common.Authentication;
 using Intera.Common.Controllers;
+using Intera.Common.Infrastructure.Atlassian;
 using Intera.Common.Infrastructure.OAuth;
 using Intera.Common.Swagger;
-using Intera.Jira.Api.Infrastructure;
-using Intera.Jira.Api.Services;
+using Intera.Jira.Api.Options;
 using Microsoft.AspNetCore.Mvc;
 using System.Net;
 using System.Text.Json.Serialization;
 
 namespace Intera.Jira.Api.Controllers;
 
-/// <summary>
-/// Connecting this deployment to Jira: <c>GET /oauth/authorize-url</c> hands out a single-use link to Atlassian's
-/// consent page, Atlassian redirects back to <c>GET /oauth/callback</c> — through INTERA's webhook relay, whose
-/// address the plugin registers with <c>PUT /oauth/redirect-uri</c> — and the grant is stored encrypted and refreshed
-/// from then on. Every route here requires <c>Authorization: Bearer &lt;INTERA_SERVICE_TOKEN&gt;</c>.
-/// </summary>
 [ApiController]
 [Route("oauth")]
 [RequireAccessToken]
 [SwaggerManualToken]
-public sealed class OAuthController(JiraTokenService tokens) : ControllerBase
+public sealed class OAuthController(AtlassianTokenService<JiraOptions> tokens) : ControllerBase
 {
-    /// <summary>A link to open in a browser, valid once and for 15 minutes.</summary>
     [HttpGet("authorize-url")]
     public async Task<ActionResult<ApiResponse<object>>> GetAuthorizeUrlAsync(CancellationToken cancellationToken)
     {
@@ -37,10 +30,6 @@ public sealed class OAuthController(JiraTokenService tokens) : ControllerBase
         }
     }
 
-    /// <summary>
-    /// INTERA's callback address for this deployment — the public webhook URL Core gives the plugin's <c>oauth-callback</c>
-    /// handler, sent by <c>registerWebhook</c> whenever the instance is saved. 409 when <c>Jira:RedirectUri</c> differs.
-    /// </summary>
     [HttpPut("redirect-uri")]
     public async Task<ActionResult<ApiResponse<OAuthRedirectUriState>>> RegisterRedirectUriAsync(
         [FromBody] RedirectUriRegistration? registration,
@@ -57,7 +46,6 @@ public sealed class OAuthController(JiraTokenService tokens) : ControllerBase
         }
     }
 
-    /// <summary>Where INTERA's webhook relay forwards Atlassian's browser redirect; answers a small HTML page.</summary>
     [HttpGet("callback")]
     public async Task<IActionResult> CallbackAsync(
         [FromQuery] string? code,
@@ -76,7 +64,7 @@ public sealed class OAuthController(JiraTokenService tokens) : ControllerBase
             await tokens.ExchangeAuthorizationCodeAsync(code ?? string.Empty, state, cancellationToken).ConfigureAwait(false);
             return Page(HttpStatusCode.OK, "Jira connected", "The grant is stored and will be refreshed automatically. This window can be closed.");
         }
-        catch (Exception exception) when (exception is JiraRequestException or JiraAuthorizationException or JiraUpstreamException or InvalidOperationException or HttpRequestException or TaskCanceledException { InnerException: TimeoutException })
+        catch (Exception exception) when (exception is AtlassianRequestException or AtlassianAuthorizationException or AtlassianUpstreamException or InvalidOperationException or HttpRequestException or TaskCanceledException { InnerException: TimeoutException })
         {
             return Page(HttpStatusCode.BadRequest, "Jira did not connect", exception.Message);
         }
@@ -97,7 +85,7 @@ public sealed class OAuthController(JiraTokenService tokens) : ControllerBase
     }
 
     [HttpGet("status")]
-    public async Task<ActionResult<JiraOAuthStatus>> StatusAsync(CancellationToken cancellationToken) =>
+    public async Task<ActionResult<AtlassianOAuthStatus>> StatusAsync(CancellationToken cancellationToken) =>
         Ok(await tokens.GetStatusAsync(cancellationToken).ConfigureAwait(false));
 
     public sealed record RedirectUriRegistration([property: JsonPropertyName("redirect_uri")] string? RedirectUri);

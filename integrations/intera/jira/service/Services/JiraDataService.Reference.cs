@@ -1,5 +1,7 @@
 using Intera.Jira.Api.Clients;
-using Intera.Jira.Api.Infrastructure;
+using Intera.Common.Infrastructure.Atlassian;
+using Intera.Common.Infrastructure.Caching;
+using Intera.Common.Infrastructure.Query;
 using System.Text.Json;
 
 namespace Intera.Jira.Api.Services;
@@ -36,29 +38,29 @@ public sealed partial class JiraDataService
         [
             .. projects.Items.Select(p =>
             {
-                var category = JiraJson.Object(p, "projectCategory");
-                var lead = JiraJson.Object(p, "lead");
-                var insight = JiraJson.Object(p, "insight");
-                var key = JiraJson.String(p, "key");
+                var category = AtlassianJson.Object(p, "projectCategory");
+                var lead = AtlassianJson.Object(p, "lead");
+                var insight = AtlassianJson.Object(p, "insight");
+                var key = AtlassianJson.String(p, "key");
 
                 return Stamp(context, new Row
                 {
-                    ["project_id"] = JiraJson.String(p, "id"),
+                    ["project_id"] = AtlassianJson.String(p, "id"),
                     ["project_key"] = key,
-                    ["project_name"] = JiraJson.String(p, "name"),
-                    ["project_type_key"] = JiraJson.String(p, "projectTypeKey"),
-                    ["project_style"] = JiraJson.String(p, "style"),
-                    ["project_category_id"] = JiraJson.String(category, "id"),
-                    ["project_category_name"] = JiraJson.String(category, "name"),
-                    ["lead_account_id"] = JiraJson.String(lead, "accountId"),
-                    ["lead_name"] = JiraJson.String(lead, "displayName"),
-                    ["description"] = JiraJson.String(p, "description"),
+                    ["project_name"] = AtlassianJson.String(p, "name"),
+                    ["project_type_key"] = AtlassianJson.String(p, "projectTypeKey"),
+                    ["project_style"] = AtlassianJson.String(p, "style"),
+                    ["project_category_id"] = AtlassianJson.String(category, "id"),
+                    ["project_category_name"] = AtlassianJson.String(category, "name"),
+                    ["lead_account_id"] = AtlassianJson.String(lead, "accountId"),
+                    ["lead_name"] = AtlassianJson.String(lead, "displayName"),
+                    ["description"] = AtlassianJson.String(p, "description"),
                     ["url"] = key is null ? null : $"{context.Site.Url}/browse/{key}",
-                    ["archived"] = JiraJson.Boolean(p, "archived") ?? false,
-                    ["simplified"] = JiraJson.Boolean(p, "simplified"),
-                    ["is_private"] = JiraJson.Boolean(p, "isPrivate"),
-                    ["issue_count"] = JiraJson.Long(insight, "totalIssueCount"),
-                    ["last_issue_update_at"] = JiraJson.Timestamp(insight, "lastIssueUpdateTime")
+                    ["archived"] = AtlassianJson.Boolean(p, "archived") ?? false,
+                    ["simplified"] = AtlassianJson.Boolean(p, "simplified"),
+                    ["is_private"] = AtlassianJson.Boolean(p, "isPrivate"),
+                    ["issue_count"] = AtlassianJson.Long(insight, "totalIssueCount"),
+                    ["last_issue_update_at"] = AtlassianJson.Timestamp(insight, "lastIssueUpdateTime")
                 }, null, projects.FetchedAt);
             })
         ];
@@ -81,7 +83,7 @@ public sealed partial class JiraDataService
 
         var projects = await ReadProjectsAsync(context.Site, cancellationToken).ConfigureAwait(false);
         var known = projects.Items
-            .Select(static p => (Id: JiraJson.String(p, "id"), Key: JiraJson.String(p, "key")))
+            .Select(static p => (Id: AtlassianJson.String(p, "id"), Key: AtlassianJson.String(p, "key")))
             .Where(static p => p.Id is not null && p.Key is not null)
             .Select(static p => (Id: p.Id!, Key: p.Key!))
             .ToList();
@@ -107,7 +109,7 @@ public sealed partial class JiraDataService
         return
         [
             .. projects.Items
-                .Select(static p => (Id: JiraJson.String(p, "id"), Key: JiraJson.String(p, "key")))
+                .Select(static p => (Id: AtlassianJson.String(p, "id"), Key: AtlassianJson.String(p, "key")))
                 .Where(static p => p.Id is not null && p.Key is not null)
                 .Select(static p => (p.Id!, p.Key!))
         ];
@@ -147,16 +149,16 @@ public sealed partial class JiraDataService
         return
         [
             .. users
-                .DistinctBy(static user => JiraJson.String(user, "accountId"))
+                .DistinctBy(static user => AtlassianJson.String(user, "accountId"))
                 .Select(user => Stamp(context, new Row
                 {
-                    ["account_id"] = JiraJson.String(user, "accountId"),
-                    ["display_name"] = JiraJson.String(user, "displayName"),
-                    ["email"] = JiraJson.String(user, "emailAddress"),
-                    ["active"] = JiraJson.Boolean(user, "active"),
-                    ["account_type"] = JiraJson.String(user, "accountType"),
-                    ["timezone"] = JiraJson.String(user, "timeZone"),
-                    ["locale"] = JiraJson.String(user, "locale")
+                    ["account_id"] = AtlassianJson.String(user, "accountId"),
+                    ["display_name"] = AtlassianJson.String(user, "displayName"),
+                    ["email"] = AtlassianJson.String(user, "emailAddress"),
+                    ["active"] = AtlassianJson.Boolean(user, "active"),
+                    ["account_type"] = AtlassianJson.String(user, "accountType"),
+                    ["timezone"] = AtlassianJson.String(user, "timeZone"),
+                    ["locale"] = AtlassianJson.String(user, "locale")
                 }, null, fetchedAt))
         ];
     }
@@ -183,7 +185,7 @@ public sealed partial class JiraDataService
                 ["orderable"] = field.Orderable,
                 ["custom_type"] = field.CustomType,
                 ["custom_id"] = field.CustomId,
-                ["clause_names"] = JiraJson.Join(field.ClauseNames),
+                ["clause_names"] = AtlassianJson.Join(field.ClauseNames),
                 ["issue_column"] = exposed.Contains(field.Id) ? field.Id.ToLowerInvariant() : null
             }, null, catalog.FetchedAt))
         ];
@@ -197,16 +199,16 @@ public sealed partial class JiraDataService
         [
             .. Elements(response.Root).Select(type =>
             {
-                var scope = JiraJson.Object(type, "scope");
+                var scope = AtlassianJson.Object(type, "scope");
                 return Stamp(context, new Row
                 {
-                    ["issue_type_id"] = JiraJson.String(type, "id"),
-                    ["name"] = JiraJson.String(type, "name"),
-                    ["description"] = JiraJson.String(type, "description"),
-                    ["subtask"] = JiraJson.Boolean(type, "subtask"),
-                    ["hierarchy_level"] = JiraJson.Long(type, "hierarchyLevel"),
-                    ["scope_type"] = JiraJson.String(scope, "type"),
-                    ["scope_project_id"] = JiraJson.String(JiraJson.Object(scope, "project"), "id")
+                    ["issue_type_id"] = AtlassianJson.String(type, "id"),
+                    ["name"] = AtlassianJson.String(type, "name"),
+                    ["description"] = AtlassianJson.String(type, "description"),
+                    ["subtask"] = AtlassianJson.Boolean(type, "subtask"),
+                    ["hierarchy_level"] = AtlassianJson.Long(type, "hierarchyLevel"),
+                    ["scope_type"] = AtlassianJson.String(scope, "type"),
+                    ["scope_project_id"] = AtlassianJson.String(AtlassianJson.Object(scope, "project"), "id")
                 }, null, response.FetchedAt);
             })
         ];
@@ -220,18 +222,18 @@ public sealed partial class JiraDataService
         [
             .. Elements(response.Root).Select(status =>
             {
-                var category = JiraJson.Object(status, "statusCategory");
-                var scope = JiraJson.Object(status, "scope");
+                var category = AtlassianJson.Object(status, "statusCategory");
+                var scope = AtlassianJson.Object(status, "scope");
                 return Stamp(context, new Row
                 {
-                    ["status_id"] = JiraJson.String(status, "id"),
-                    ["name"] = JiraJson.String(status, "name"),
-                    ["description"] = JiraJson.String(status, "description"),
-                    ["status_category_id"] = JiraJson.String(category, "id"),
-                    ["status_category_key"] = JiraJson.String(category, "key"),
-                    ["status_category_name"] = JiraJson.String(category, "name"),
-                    ["scope_type"] = JiraJson.String(scope, "type"),
-                    ["scope_project_id"] = JiraJson.String(JiraJson.Object(scope, "project"), "id")
+                    ["status_id"] = AtlassianJson.String(status, "id"),
+                    ["name"] = AtlassianJson.String(status, "name"),
+                    ["description"] = AtlassianJson.String(status, "description"),
+                    ["status_category_id"] = AtlassianJson.String(category, "id"),
+                    ["status_category_key"] = AtlassianJson.String(category, "key"),
+                    ["status_category_name"] = AtlassianJson.String(category, "name"),
+                    ["scope_type"] = AtlassianJson.String(scope, "type"),
+                    ["scope_project_id"] = AtlassianJson.String(AtlassianJson.Object(scope, "project"), "id")
                 }, null, response.FetchedAt);
             })
         ];
@@ -249,11 +251,11 @@ public sealed partial class JiraDataService
         [
             .. Elements(response.Root).Select(priority => Stamp(context, new Row
             {
-                ["priority_id"] = JiraJson.String(priority, "id"),
-                ["name"] = JiraJson.String(priority, "name"),
-                ["description"] = JiraJson.String(priority, "description"),
-                ["status_color"] = JiraJson.String(priority, "statusColor"),
-                ["is_default"] = JiraJson.Boolean(priority, "isDefault")
+                ["priority_id"] = AtlassianJson.String(priority, "id"),
+                ["name"] = AtlassianJson.String(priority, "name"),
+                ["description"] = AtlassianJson.String(priority, "description"),
+                ["status_color"] = AtlassianJson.String(priority, "statusColor"),
+                ["is_default"] = AtlassianJson.Boolean(priority, "isDefault")
             }, null, response.FetchedAt))
         ];
     }
@@ -264,7 +266,7 @@ public sealed partial class JiraDataService
     {
         var projects = await ProjectsToVisitAsync(context, cancellationToken).ConfigureAwait(false);
         var projectKeys = projects.ToDictionary(static p => p.Id, static p => p.Key, StringComparer.Ordinal);
-        var versionIds = Keys(context.Query, "version_id").Where(Jql.IsNumericId).ToList();
+        var versionIds = Keys(context.Query, "version_id").Where(AtlassianJql.IsNumericId).ToList();
 
         List<(JsonElement Version, DateTime FetchedAt)> versions;
         if (versionIds.Count is > 0 and <= 50 && Names(context.Query, "version_id"))
@@ -286,19 +288,19 @@ public sealed partial class JiraDataService
             .. versions.Select(entry =>
             {
                 var v = entry.Version;
-                var projectId = JiraJson.String(v, "projectId");
+                var projectId = AtlassianJson.String(v, "projectId");
                 return Stamp(context, new Row
                 {
-                    ["version_id"] = JiraJson.String(v, "id"),
+                    ["version_id"] = AtlassianJson.String(v, "id"),
                     ["project_id"] = projectId,
                     ["project_key"] = projectId is not null && projectKeys.TryGetValue(projectId, out var key) ? key : null,
-                    ["name"] = JiraJson.String(v, "name"),
-                    ["description"] = JiraJson.String(v, "description"),
-                    ["start_date"] = JiraJson.Date(v, "startDate"),
-                    ["release_date"] = JiraJson.Date(v, "releaseDate"),
-                    ["released"] = JiraJson.Boolean(v, "released"),
-                    ["archived"] = JiraJson.Boolean(v, "archived"),
-                    ["overdue"] = JiraJson.Boolean(v, "overdue") ?? false
+                    ["name"] = AtlassianJson.String(v, "name"),
+                    ["description"] = AtlassianJson.String(v, "description"),
+                    ["start_date"] = AtlassianJson.Date(v, "startDate"),
+                    ["release_date"] = AtlassianJson.Date(v, "releaseDate"),
+                    ["released"] = AtlassianJson.Boolean(v, "released"),
+                    ["archived"] = AtlassianJson.Boolean(v, "archived"),
+                    ["overdue"] = AtlassianJson.Boolean(v, "overdue") ?? false
                 }, null, entry.FetchedAt);
             })
         ];
@@ -307,7 +309,7 @@ public sealed partial class JiraDataService
     private async Task<List<Row>> LoadComponentsAsync(ReadContext context, CancellationToken cancellationToken)
     {
         var projects = await ProjectsToVisitAsync(context, cancellationToken).ConfigureAwait(false);
-        var componentIds = Keys(context.Query, "component_id").Where(Jql.IsNumericId).ToList();
+        var componentIds = Keys(context.Query, "component_id").Where(AtlassianJql.IsNumericId).ToList();
 
         // (component, the project's id and key as far as known, fetched at)
         List<(JsonElement Component, string? ProjectId, string? ProjectKey, DateTime FetchedAt)> components;
@@ -315,16 +317,16 @@ public sealed partial class JiraDataService
         {
             var allProjects = await ReadProjectsAsync(context.Site, cancellationToken).ConfigureAwait(false);
             var idsByKey = allProjects.Items
-                .Where(static p => JiraJson.String(p, "key") is not null)
-                .ToDictionary(static p => JiraJson.String(p, "key")!, static p => JiraJson.String(p, "id"), StringComparer.OrdinalIgnoreCase);
+                .Where(static p => AtlassianJson.String(p, "key") is not null)
+                .ToDictionary(static p => AtlassianJson.String(p, "key")!, static p => AtlassianJson.String(p, "id"), StringComparer.OrdinalIgnoreCase);
 
             var read = await FanOutAsync(componentIds, id => TryGetAsync(context.Site, $"rest/api/3/component/{id}", cancellationToken)).ConfigureAwait(false);
             components =
             [
                 .. read.OfType<JiraResponse>().Select(response =>
                 {
-                    var key = JiraJson.String(response.Root, "project");
-                    return (response.Root, key is not null && idsByKey.TryGetValue(key, out var id) ? id : JiraJson.String(response.Root, "projectId"), key, response.FetchedAt);
+                    var key = AtlassianJson.String(response.Root, "project");
+                    return (response.Root, key is not null && idsByKey.TryGetValue(key, out var id) ? id : AtlassianJson.String(response.Root, "projectId"), key, response.FetchedAt);
                 })
             ];
         }
@@ -346,18 +348,18 @@ public sealed partial class JiraDataService
             .. components.Select(entry =>
             {
                 var c = entry.Component;
-                var lead = JiraJson.Object(c, "lead");
+                var lead = AtlassianJson.Object(c, "lead");
                 return Stamp(context, new Row
                 {
-                    ["component_id"] = JiraJson.String(c, "id"),
+                    ["component_id"] = AtlassianJson.String(c, "id"),
                     ["project_id"] = entry.ProjectId,
-                    ["project_key"] = entry.ProjectKey ?? JiraJson.String(c, "project"),
-                    ["component_name"] = JiraJson.String(c, "name"),
-                    ["description"] = JiraJson.String(c, "description"),
-                    ["lead_account_id"] = JiraJson.String(lead, "accountId"),
-                    ["lead_name"] = JiraJson.String(lead, "displayName"),
-                    ["assignee_type"] = JiraJson.String(c, "assigneeType"),
-                    ["issue_count"] = JiraJson.Long(c, "issueCount")
+                    ["project_key"] = entry.ProjectKey ?? AtlassianJson.String(c, "project"),
+                    ["component_name"] = AtlassianJson.String(c, "name"),
+                    ["description"] = AtlassianJson.String(c, "description"),
+                    ["lead_account_id"] = AtlassianJson.String(lead, "accountId"),
+                    ["lead_name"] = AtlassianJson.String(lead, "displayName"),
+                    ["assignee_type"] = AtlassianJson.String(c, "assigneeType"),
+                    ["issue_count"] = AtlassianJson.Long(c, "issueCount")
                 }, null, entry.FetchedAt);
             })
         ];
@@ -382,9 +384,9 @@ public sealed partial class JiraDataService
         {
             return await ReadCustomFieldOptionsAsync(context, fields, cancellationToken).ConfigureAwait(false);
         }
-        catch (JiraAuthorizationException exception)
+        catch (AtlassianAuthorizationException exception)
         {
-            throw new JiraAuthorizationException(
+            throw new AtlassianAuthorizationException(
                 "Custom field options can only be read when the user who authorised this deployment is a Jira administrator "
                 + "(the Administer Jira global permission) and the grant holds read:field:jira, read:field.option:jira and "
                 + "read:custom-field-contextual-configuration:jira. Authorise again as an administrator (GET /oauth/authorize-url), "
@@ -403,7 +405,7 @@ public sealed partial class JiraDataService
                     context.Site, $"rest/api/3/field/{Uri.EscapeDataString(field.Id)}/context", null, "values", 50, reference: true, cancellationToken)
                     .ConfigureAwait(false);
             }
-            catch (JiraRequestException exception)
+            catch (AtlassianRequestException exception)
             {
                 // A field of a team-managed space is listed by /field but has no contexts the API serves: Jira answers
                 // "The custom field was not found" (live site, 2026-10-07). One such field must not fail the source.
@@ -413,7 +415,7 @@ public sealed partial class JiraDataService
 
             var perContext = await FanOutAsync(contexts.Items, async fieldContext =>
             {
-                var contextId = JiraJson.String(fieldContext, "id");
+                var contextId = AtlassianJson.String(fieldContext, "id");
                 var optionsRead = await client.GetPagedAsync(
                     context.Site,
                     $"rest/api/3/field/{Uri.EscapeDataString(field.Id)}/context/{Uri.EscapeDataString(contextId ?? string.Empty)}/option",
@@ -428,11 +430,11 @@ public sealed partial class JiraDataService
                     ["field_id"] = field.Id,
                     ["field_name"] = field.Name,
                     ["context_id"] = contextId,
-                    ["context_name"] = JiraJson.String(fieldContext, "name"),
-                    ["option_id"] = JiraJson.String(option, "id"),
-                    ["option_value"] = JiraJson.String(option, "value"),
-                    ["parent_option_id"] = JiraJson.String(option, "optionId"),
-                    ["disabled"] = JiraJson.Boolean(option, "disabled") ?? false
+                    ["context_name"] = AtlassianJson.String(fieldContext, "name"),
+                    ["option_id"] = AtlassianJson.String(option, "id"),
+                    ["option_value"] = AtlassianJson.String(option, "value"),
+                    ["parent_option_id"] = AtlassianJson.String(option, "optionId"),
+                    ["disabled"] = AtlassianJson.Boolean(option, "disabled") ?? false
                 }, null, optionsRead.FetchedAt)).ToList();
             }).ConfigureAwait(false);
 
@@ -454,7 +456,7 @@ public sealed partial class JiraDataService
         {
             return await client.GetAsync(site, path, null, reference: true, cancellationToken).ConfigureAwait(false);
         }
-        catch (JiraRequestException exception)
+        catch (AtlassianRequestException exception)
         {
             logger.LogDebug(exception, "Jira refused {Path}; read as no row.", path);
             return null;

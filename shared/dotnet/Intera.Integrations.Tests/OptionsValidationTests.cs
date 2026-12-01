@@ -3,6 +3,7 @@ using Intera.Common.Authentication;
 using Intera.Common.Infrastructure.Http;
 using Intera.Eurobank.Api.Options;
 using Intera.Jira.Api.Options;
+using Intera.JiraServiceManagement.Api.Options;
 using Intera.Revolut.Api.Options;
 using Intera.Salesforce.Api.Options;
 using Intera.Salesforce.Api.Services;
@@ -176,6 +177,25 @@ public sealed class OptionsValidationTests
             ServerUrl = "http://teamcity.example.com",
             Token = "tok"
         }).Failed);
+
+        var jsmValidator = new JsmOptionsValidator();
+        Assert.True(jsmValidator.Validate(null, new JsmOptions { ClientId = "only-id" }).Failed);
+        Assert.True(jsmValidator.Validate(null, new JsmOptions { Email = "agent@example.com" }).Failed);
+        Assert.True(jsmValidator.Validate(null, new JsmOptions { Email = "agent@example.com", ApiToken = "tok" }).Failed);
+        Assert.True(jsmValidator.Validate(null, new JsmOptions
+        {
+            SiteUrl = "http://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok"
+        }).Failed);
+        Assert.True(jsmValidator.Validate(null, new JsmOptions
+        {
+            OAuthTokenFilePath = "App_Data/../secret.json"
+        }).Failed);
+        Assert.True(jsmValidator.Validate(null, new JsmOptions
+        {
+            JqlScope = "project = SUP ORDER BY created DESC"
+        }).Failed);
     }
 
     [Fact]
@@ -256,6 +276,20 @@ public sealed class OptionsValidationTests
         {
             ServerUrl = "https://teamcity.example.com",
             Token = "tok"
+        }).Succeeded);
+
+        Assert.True(new JsmOptionsValidator().Validate(null, new JsmOptions()).Succeeded);
+        Assert.True(new JsmOptionsValidator().Validate(null, new JsmOptions
+        {
+            SiteUrl = "https://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok"
+        }).Succeeded);
+        Assert.True(new JsmOptionsValidator().Validate(null, new JsmOptions
+        {
+            ClientId = "id",
+            ClientSecret = "sec",
+            SiteUrl = "11223344-5566-7788-99aa-bbccddeeff00"
         }).Succeeded);
     }
 

@@ -391,6 +391,7 @@ see [Licensing](CONTRIBUTING.md#licensing).
 | [Google Sheets](integrations/intera/google-sheets/) | `intera` | bundle-only | Google spreadsheets read via a service account, exposing one dynamic data source per worksheet tab |
 | [Hello .NET](integrations/intera/hello-dotnet/) | `intera` | bundle + .NET 11 service | Sample data source served by a .NET container |
 | [Jira](integrations/intera/jira/) | `intera` | bundle + .NET 11 service | Jira Cloud projects, issues, sprints, boards, changelogs, worklogs, comments, and custom fields |
+| [Jira Service Management](integrations/intera/jira-service-management/) | `intera` | bundle + .NET 11 service | Customer support requests, SLA cycles, queues, CSAT ratings, request types, organizations, and agents (`css@1.0.0`) |
 | [OneDrive / SharePoint Excel](integrations/intera/onedrive-excel/) | `intera` | bundle-only | Excel (`.xlsx`) workbooks read from OneDrive for Business or SharePoint libraries via Microsoft Graph |
 | [Revolut Business](integrations/intera/revolut/) | `intera` | bundle + .NET 11 service | Revolut Business accounts, balances, exchange rates, and transactions via OAuth 2.0 with RSA JWT assertions |
 | [Salesforce](integrations/intera/salesforce/) | `intera` | bundle + .NET 11 service | Accounts, pipeline opportunities, support cases, tasks, events, and customer orders via SOQL |

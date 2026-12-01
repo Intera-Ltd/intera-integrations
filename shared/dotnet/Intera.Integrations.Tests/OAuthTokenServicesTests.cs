@@ -1,10 +1,9 @@
 using Intera.Common.Authentication;
+using Intera.Common.Infrastructure.Atlassian;
 using Intera.Common.Infrastructure.OAuth;
 using Intera.Eurobank.Api.Infrastructure;
 using Intera.Eurobank.Api.Options;
-using Intera.Jira.Api.Infrastructure;
 using Intera.Jira.Api.Options;
-using Intera.Jira.Api.Services;
 using Intera.Revolut.Api.Infrastructure;
 using Intera.Revolut.Api.Options;
 using Intera.Revolut.Api.Services;
@@ -213,7 +212,7 @@ public sealed class OAuthTokenServicesTests
                 ct);
 
             var factory = new StubHttpClientFactory(() => new HttpClient(handler, disposeHandler: false));
-            var service = new JiraTokenService(monitor, tokenStore, redirectStore, factory, NullLogger<JiraTokenService>.Instance);
+            var service = new AtlassianTokenService<JiraOptions>(monitor, tokenStore, redirectStore, factory, NullLogger<AtlassianTokenService<JiraOptions>>.Instance);
 
             var tokens = await Task.WhenAll(
                 Enumerable.Range(0, 6).Select(_ => service.GetAccessTokenAsync(ct)));
@@ -221,8 +220,20 @@ public sealed class OAuthTokenServicesTests
             Assert.Equal(1, refreshCalls);
             Assert.All(tokens, t => Assert.Equal("jira-fresh", t));
 
-            await Assert.ThrowsAsync<JiraRequestException>(
+            await Assert.ThrowsAsync<AtlassianRequestException>(
                 () => service.ExchangeAuthorizationCodeAsync("code", "forged-state", ct));
+
+            // Freshly issued token (< 30s old) skips refresh on 401 rejection (missing scope rather than stale token).
+            Assert.Null(await service.TryRefreshAfterRejectionAsync("jira-fresh", ct));
+            Assert.Equal(1, refreshCalls);
+
+            // Older non-expired token (> 30s old) refreshes once on 401 rejection.
+            await File.WriteAllTextAsync(
+                options.OAuthTokenFilePath,
+                JsonSerializer.Serialize(new OAuthToken("Jira", "jira-older", "jira-ref-2", "Bearer", "read:jira-work", DateTimeOffset.UtcNow.AddMinutes(30), DateTimeOffset.UtcNow.AddMinutes(-5))),
+                ct);
+            Assert.Equal("jira-fresh", await service.TryRefreshAfterRejectionAsync("jira-older", ct));
+            Assert.Equal(2, refreshCalls);
         }
         finally
         {
