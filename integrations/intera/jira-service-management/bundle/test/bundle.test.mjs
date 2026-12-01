@@ -285,4 +285,120 @@ describe('jira-service-management bundle contract', () => {
     assert.equal(provisioned.dataSources[0].id, 'jsm_tickets');
     assert.ok(provisioned.dataSources[0].fields.some((f) => f.name === 'customfield_10088' && f.label === 'Contract Tier'));
   });
+
+  it('forwards context.signal during pending OAuth redirect-uri registration and authorize-url lookup', async () => {
+    const controller = new AbortController();
+    respond = (url, init) => {
+      if (url.endsWith('/oauth/status')) {
+        return new Response(
+          JSON.stringify({
+            configured: true,
+            has_access_token: false,
+            has_refresh_token: false,
+            redirect_uri: '',
+            auth_mode: 'oauth',
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.endsWith('/oauth/redirect-uri')) {
+        return new Promise((_, reject) => {
+          init.signal.addEventListener('abort', () => reject(init.signal.reason ?? new Error('aborted')));
+          controller.abort(new Error('oauth handshake cancelled'));
+        });
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    };
+
+    await assert.rejects(
+      bundle.testConnection({
+        config: baseConfig(),
+        instanceId: 'i1',
+        instanceSlug: 'jsm-acme',
+        signal: controller.signal,
+        webhookUrls: [{ handlerKey: 'oauth-callback', url: 'https://core.example.test/wh' }],
+      }),
+      /oauth handshake cancelled/,
+    );
+  });
+
+  it('registers oauth-callback webhook and relays OAuth callbacks with parameter filtering and HTML escaping', async () => {
+    const unknownReg = await bundle.registerWebhook({
+      config: baseConfig(),
+      handlerKey: 'other-hook',
+      webhookUrl: 'https://core.example.test/api/webhooks/jsm-1',
+      publicId: 'jsm-1',
+    });
+    assert.equal(unknownReg.ok, false);
+    assert.match(unknownReg.message, /Unknown webhook handler/);
+
+    respond = (url, init) => {
+      if (url.endsWith('/oauth/redirect-uri') && init.method === 'PUT') {
+        return new Response(
+          JSON.stringify({
+            ok: true,
+            data: { redirect_uri: 'https://core.example.test/api/webhooks/jsm-1', source: 'intera' },
+            error: null,
+          }),
+          { status: 200 },
+        );
+      }
+      if (url.includes('/oauth/callback?')) {
+        return new Response('<html><body>Jira Service Management connected</body></html>', {
+          status: 200,
+          headers: { 'content-type': 'text/html; charset=utf-8' },
+        });
+      }
+      throw new Error(`Unexpected URL ${url}`);
+    };
+
+    const reg = await bundle.registerWebhook({
+      config: baseConfig(),
+      handlerKey: 'oauth-callback',
+      webhookUrl: 'https://core.example.test/api/webhooks/jsm-1',
+      publicId: 'jsm-1',
+    });
+    assert.equal(reg.ok, true);
+    assert.equal(reg.providerRef, 'https://core.example.test/api/webhooks/jsm-1');
+
+    const baseRequest = {
+      method: 'GET',
+      rawQuery: 'code=jsm-code&state=jsm-state&extra=ignored',
+      headers: {},
+      rawBody: Buffer.alloc(0),
+      sourceIp: '127.0.0.1',
+      receivedAt: new Date(),
+    };
+    const whContext = {
+      config: baseConfig(),
+      handlerKey: 'oauth-callback',
+      webhookUrl: 'https://core.example.test/api/webhooks/jsm-1',
+    };
+
+    const wrongMethod = await bundle.onWebhook({ ...baseRequest, method: 'POST' }, whContext);
+    assert.equal(wrongMethod.status, 405);
+
+    const wrongHandler = await bundle.onWebhook(baseRequest, { ...whContext, handlerKey: 'other-hook' });
+    assert.equal(wrongHandler.status, 405);
+
+    const missingCode = await bundle.onWebhook({ ...baseRequest, rawQuery: 'state=only-state' }, whContext);
+    assert.equal(missingCode.status, 400);
+    assert.equal(missingCode.headers['cache-control'], 'no-store');
+    assert.match(String(missingCode.body), /Jira Service Management did not connect/);
+
+    calls = [];
+    const relayed = await bundle.onWebhook(baseRequest, whContext);
+    assert.equal(relayed.status, 200);
+    assert.equal(relayed.headers['cache-control'], 'no-store');
+    assert.match(String(relayed.body), /Jira Service Management connected/);
+    assert.equal(calls.length, 1);
+    assert.equal(calls[0].url, `${SERVICE_URL}/oauth/callback?code=jsm-code&state=jsm-state`);
+    assert.equal(calls[0].init.headers.Authorization, `Bearer ${SERVICE_TOKEN}`);
+
+    respond = () => Promise.reject(new Error('upstream <script>alert(1)</script> failed'));
+    const failedRelay = await bundle.onWebhook(baseRequest, whContext);
+    assert.equal(failedRelay.status, 502);
+    assert.equal(String(failedRelay.body).includes('<script>'), false);
+    assert.match(String(failedRelay.body), /&lt;script&gt;alert\(1\)&lt;\/script&gt;/);
+  });
 });

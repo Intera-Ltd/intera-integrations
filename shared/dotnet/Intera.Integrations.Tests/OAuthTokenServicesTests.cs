@@ -222,6 +222,18 @@ public sealed class OAuthTokenServicesTests
 
             await Assert.ThrowsAsync<AtlassianRequestException>(
                 () => service.ExchangeAuthorizationCodeAsync("code", "forged-state", ct));
+
+            // Freshly issued token (< 30s old) skips refresh on 401 rejection (missing scope rather than stale token).
+            Assert.Null(await service.TryRefreshAfterRejectionAsync("jira-fresh", ct));
+            Assert.Equal(1, refreshCalls);
+
+            // Older non-expired token (> 30s old) refreshes once on 401 rejection.
+            await File.WriteAllTextAsync(
+                options.OAuthTokenFilePath,
+                JsonSerializer.Serialize(new OAuthToken("Jira", "jira-older", "jira-ref-2", "Bearer", "read:jira-work", DateTimeOffset.UtcNow.AddMinutes(30), DateTimeOffset.UtcNow.AddMinutes(-5))),
+                ct);
+            Assert.Equal("jira-fresh", await service.TryRefreshAfterRejectionAsync("jira-older", ct));
+            Assert.Equal(2, refreshCalls);
         }
         finally
         {

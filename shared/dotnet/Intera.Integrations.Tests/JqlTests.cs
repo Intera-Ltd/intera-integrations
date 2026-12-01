@@ -36,10 +36,11 @@ public sealed class JqlTests
             Projects: ["DEV"],
             IssueKeys: ["DEV-42"],
             IssueIds: [],
-            Dates: [new JqlDateBound("updated", new DateOnly(2026, 11, 10), null)]));
+            Dates: [new JqlDateBound("updated", new DateOnly(2026, 11, 10), null)],
+            ExtraClauses: ["projectType = \"service_desk\"", "cf[10016] is not EMPTY OR cf[10018] is not EMPTY"]));
 
         Assert.Equal(
-            "(project = DEV OR project = OPS) AND project in (\"DEV\") AND key in (\"DEV-42\") AND updated >= \"2026-11-09\"",
+            "(project = DEV OR project = OPS) AND (projectType = \"service_desk\") AND (cf[10016] is not EMPTY OR cf[10018] is not EMPTY) AND project in (\"DEV\") AND key in (\"DEV-42\") AND updated >= \"2026-11-09\"",
             jql);
     }
 }

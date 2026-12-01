@@ -143,7 +143,7 @@ public sealed class JiraClient(
 
         var url = BuildUrl(site, path, query);
         return cache.GetOrAddAsync(
-            $"get|{url}",
+            $"get|{tokens.GrantVersion}|{url}",
             Lifetime(reference),
             ct => SendAsync(HttpMethod.Get, url, null, site.Id, ct),
             cancellationToken);
@@ -159,7 +159,7 @@ public sealed class JiraClient(
     /// <summary>Runs <paramref name="load"/> once per key and lifetime, sharing it with concurrent callers.</summary>
     public Task<T> CachedAsync<T>(JiraSite site, string key, bool reference, Func<CancellationToken, Task<T>> load, CancellationToken cancellationToken)
         where T : class =>
-        cache.GetOrAddAsync($"composite|{site.Id}|{key}", Lifetime(reference), load, cancellationToken);
+        cache.GetOrAddAsync($"composite|{tokens.GrantVersion}|{site.Id}|{key}", Lifetime(reference), load, cancellationToken);
 
     /// <summary>
     /// Every record of an offset-paged list (<c>startAt</c>/<c>maxResults</c>), page by page. The records are under
@@ -179,7 +179,7 @@ public sealed class JiraClient(
 
         var baseUrl = BuildUrl(site, path, query);
         return cache.GetOrAddAsync(
-            $"paged|{pageSize}|{itemsProperty}|{baseUrl}",
+            $"paged|{tokens.GrantVersion}|{pageSize}|{itemsProperty}|{baseUrl}",
             Lifetime(reference),
             ct => ReadPagesAsync(site, path, query, itemsProperty, pageSize, ct),
             cancellationToken);
@@ -199,7 +199,7 @@ public sealed class JiraClient(
 
         var orderedFields = fields.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         return cache.GetOrAddAsync(
-            $"search|{site.Id}|{jql}|{string.Join(',', orderedFields)}",
+            $"search|{tokens.GrantVersion}|{site.Id}|{jql}|{string.Join(',', orderedFields)}",
             Lifetime(reference: false),
             ct => SearchPagesAsync(site, jql, orderedFields, ct),
             cancellationToken);
@@ -345,12 +345,17 @@ public sealed class JiraClient(
                     return new JiraResponse(Parse(text, url), fetchedAt);
                 }
 
-                if (response.StatusCode == HttpStatusCode.Unauthorized && !refreshed)
+                if (response.StatusCode == HttpStatusCode.Unauthorized
+                    && !refreshed
+                    && !text.Contains("scope does not match", StringComparison.OrdinalIgnoreCase))
                 {
-                    logger.LogInformation("Jira refused the access token for {Url}; refreshing once.", url);
-                    accessToken = await tokens.RefreshAfterRejectionAsync(accessToken, cancellationToken).ConfigureAwait(false);
                     refreshed = true;
-                    continue;
+                    if (await tokens.TryRefreshAfterRejectionAsync(accessToken, cancellationToken).ConfigureAwait(false) is { } replacement)
+                    {
+                        logger.LogInformation("Jira refused the access token for {Url}; retrying with refreshed token.", url);
+                        accessToken = replacement;
+                        continue;
+                    }
                 }
 
                 if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
@@ -437,7 +442,7 @@ public sealed class JiraClient(
                 $"Jira refused this deployment's grant for {path} even after a refresh ({detail}). The grant may lack a scope this endpoint needs (Jira:Scopes) — authorise again: GET /oauth/authorize-url."),
             HttpStatusCode.Forbidden => new AtlassianAuthorizationException(
                 $"Jira refused {path} ({detail}). The user who authorised this deployment lacks the Jira permission it needs, or the grant lacks the scope."),
-            HttpStatusCode.BadRequest or HttpStatusCode.NotFound => new AtlassianRequestException($"Jira refused {path}: {detail}"),
+            HttpStatusCode.BadRequest or HttpStatusCode.NotFound => new AtlassianRequestException($"Jira refused {path}: {detail}", status),
             _ => new AtlassianUpstreamException($"Jira answered {(int)status} for {path}: {detail}")
         };
     }

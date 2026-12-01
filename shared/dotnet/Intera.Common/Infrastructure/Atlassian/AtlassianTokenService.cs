@@ -40,9 +40,32 @@ public sealed record AtlassianOAuthStatus(
     [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthMode = null);
 
 /// <summary>
-/// Manages an Atlassian OAuth 2.0 (3LO) authorization-code grant with single-use CSRF state,
-/// webhook redirect-URI registration, and gate-serialized rotating refresh tokens.
+/// The deployment's one Atlassian grant: the OAuth 2.0 (3LO) authorization-code flow that creates it, and the
+/// refresh that keeps it.
 /// </summary>
+/// <remarks>
+/// <para>
+/// <b>Atlassian rotates the refresh token on every use</b> (with <c>offline_access</c>): each refresh answers with a
+/// new one and the old one stops working after a 10-minute reuse interval. That is why the token lives in the
+/// service's own encrypted file and not in the integration instance's configuration, and why refreshes are serialised
+/// behind one gate. A refresh token unused for 90 days expires — see <see cref="AtlassianTokenKeepAliveService{TOptions}"/>.
+/// </para>
+/// <para>
+/// <b>The authorization is started by an authenticated call</b> (<c>GET /oauth/authorize-url</c>), and the callback
+/// accepts only a <c>state</c> this service issued, once, within fifteen minutes — whoever completes the flow decides
+/// which Atlassian site, as which user, the deployment reads.
+/// </para>
+/// <para>
+/// <b>The redirect URL is INTERA's own webhook address by default</b>: the plugin registers it through
+/// <see cref="RegisterRedirectUriAsync"/> when its instance is saved, Atlassian redirects the browser to Core, and Core
+/// relays the callback to <c>/oauth/callback</c>. Each issued state keeps the exact redirect URL its sign-in link was
+/// built with so the code exchange always sends the matching <c>redirect_uri</c>.
+/// </para>
+/// <para>
+/// Atlassian's token endpoint takes a JSON body carrying the client id and secret (not HTTP Basic, unlike Xero's).
+/// A Singleton, holding the refresh gate and the issued states; the HTTP client comes from the factory per call.
+/// </para>
+/// </remarks>
 public sealed class AtlassianTokenService<TOptions>(
     IOptionsMonitor<TOptions> options,
     IOAuthTokenStore tokenStore,
@@ -53,12 +76,20 @@ public sealed class AtlassianTokenService<TOptions>(
 {
     private static readonly TimeSpan StateLifetime = TimeSpan.FromMinutes(15);
 
+    /// <summary>
+    /// Minimum age of a non-expired access token before an upstream 401 triggers a token refresh. Atlassian also
+    /// answers 401 when the grant lacks a specific endpoint's scope; skipping refreshes on a newly issued token avoids
+    /// rotating the grant dozens of times in a row during fanout reads.
+    /// </summary>
+    public static readonly TimeSpan RejectionRefreshCooldown = TimeSpan.FromSeconds(30);
+
     private readonly SemaphoreSlim refreshGate = new(1, 1);
     private readonly ConcurrentDictionary<string, IssuedState> issuedStates = new(StringComparer.Ordinal);
     private int grantVersion;
 
     private TOptions Options => options.CurrentValue;
 
+    /// <summary>Changes whenever a new grant is stored, so what was cached for the old one is bypassed.</summary>
     public int GrantVersion => Volatile.Read(ref grantVersion);
 
     public async Task<string> BuildAuthorizationUrlAsync(CancellationToken cancellationToken)
@@ -177,18 +208,25 @@ public sealed class AtlassianTokenService<TOptions>(
             return token.AccessToken!;
         }
 
-        token = await RefreshUnderGateAsync(token.AccessToken, force: false, cancellationToken).ConfigureAwait(false);
+        token = await RefreshUnderGateAsync(token.AccessToken, force: false, respectCooldown: false, cancellationToken).ConfigureAwait(false);
         return token.AccessToken!;
     }
 
-    public async Task<string> RefreshAfterRejectionAsync(string rejectedAccessToken, CancellationToken cancellationToken)
+    /// <summary>
+    /// Atlassian refused <paramref name="rejectedAccessToken"/> before its stated expiry. Returns a replacement token
+    /// (reusing one another caller already obtained, or refreshing once), or <c>null</c> when the rejected token was
+    /// issued within <see cref="RejectionRefreshCooldown"/> and is not expired — indicating a missing scope rather than
+    /// a stale token.
+    /// </summary>
+    public async Task<string?> TryRefreshAfterRejectionAsync(string rejectedAccessToken, CancellationToken cancellationToken)
     {
-        var token = await RefreshUnderGateAsync(rejectedAccessToken, force: true, cancellationToken).ConfigureAwait(false);
-        return token.AccessToken!;
+        var token = await RefreshUnderGateAsync(rejectedAccessToken, force: true, respectCooldown: true, cancellationToken).ConfigureAwait(false);
+        return string.Equals(token.AccessToken, rejectedAccessToken, StringComparison.Ordinal) ? null : token.AccessToken;
     }
 
+    /// <summary>Refreshes now, whatever the expiry says — the diagnostic <c>POST /oauth/refresh</c> and the keep-alive.</summary>
     public Task RefreshAsync(CancellationToken cancellationToken) =>
-        RefreshUnderGateAsync(rejectedAccessToken: null, force: true, cancellationToken);
+        RefreshUnderGateAsync(rejectedAccessToken: null, force: true, respectCooldown: false, cancellationToken);
 
     public async Task<AtlassianOAuthStatus> GetStatusAsync(CancellationToken cancellationToken, string? authMode = null)
     {
@@ -207,13 +245,18 @@ public sealed class AtlassianTokenService<TOptions>(
             authMode);
     }
 
+    /// <summary>When the stored grant was last refreshed or created; null when there is none.</summary>
     public async Task<DateTimeOffset?> GetLastRefreshAsync(CancellationToken cancellationToken)
     {
         var token = await tokenStore.GetAsync(Options.ProviderName, cancellationToken).ConfigureAwait(false);
         return string.IsNullOrWhiteSpace(token?.RefreshToken) ? null : token.UpdatedAt;
     }
 
-    private async Task<OAuthToken> RefreshUnderGateAsync(string? rejectedAccessToken, bool force, CancellationToken cancellationToken)
+    private async Task<OAuthToken> RefreshUnderGateAsync(
+        string? rejectedAccessToken,
+        bool force,
+        bool respectCooldown,
+        CancellationToken cancellationToken)
     {
         await refreshGate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
@@ -221,9 +264,18 @@ public sealed class AtlassianTokenService<TOptions>(
             var token = await tokenStore.GetAsync(Options.ProviderName, cancellationToken).ConfigureAwait(false)
                 ?? throw NotAuthorised();
 
+            // Another request refreshed while this one waited at the gate: its token is the answer.
             var alreadyReplaced = rejectedAccessToken is not null
                 && !string.Equals(token.AccessToken, rejectedAccessToken, StringComparison.Ordinal);
             if (alreadyReplaced && !NeedsRefresh(token))
+            {
+                return token;
+            }
+
+            if (respectCooldown
+                && !NeedsRefresh(token)
+                && token.UpdatedAt is { } updatedAt
+                && updatedAt > DateTimeOffset.UtcNow - RejectionRefreshCooldown)
             {
                 return token;
             }
@@ -279,7 +331,7 @@ public sealed class AtlassianTokenService<TOptions>(
         }
         catch (JsonException)
         {
-            // Reported below with HTTP status.
+            // Not JSON — reported below with the status.
         }
 
         if (response.IsSuccessStatusCode && !string.IsNullOrWhiteSpace(parsed?.AccessToken))
@@ -292,6 +344,8 @@ public sealed class AtlassianTokenService<TOptions>(
 
         throw error switch
         {
+            // The refresh token is spent (rotated past its reuse interval), expired (90 days unused) or revoked, or
+            // the code was used already. Only a new authorization helps.
             "invalid_grant" or "access_denied" => new AtlassianAuthorizationException(
                 $"Atlassian refused the stored grant ({detail}). Authorise this deployment again: GET /oauth/authorize-url."),
             "invalid_client" or "unauthorized_client" => new AtlassianAuthorizationException(
@@ -307,6 +361,8 @@ public sealed class AtlassianTokenService<TOptions>(
         var token = new OAuthToken(
             Options.ProviderName,
             response.AccessToken,
+            // A rotating grant always answers a refresh with a new refresh token; keeping the old one is only a
+            // fallback for an answer that carries none, which would otherwise leave nothing to refresh with.
             string.IsNullOrWhiteSpace(response.RefreshToken) ? previousRefreshToken : response.RefreshToken,
             response.TokenType,
             response.Scope,

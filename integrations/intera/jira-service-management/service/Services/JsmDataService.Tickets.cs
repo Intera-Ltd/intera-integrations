@@ -246,8 +246,8 @@ public sealed partial class JsmDataService
             requestedFields.Add(slaField.Id);
         }
 
-        var mentionsFirstResponse = context.References.Mentions("first_response_at");
-        if (mentionsFirstResponse)
+        var needsFirstResponse = context.References.Needs("first_response_at");
+        if (needsFirstResponse)
         {
             requestedFields.Add("comment");
         }
@@ -282,11 +282,11 @@ public sealed partial class JsmDataService
             }
         }
 
-        // Lazy status-changelog sideload ONLY when `closed_at` or `solved_at` is explicitly referenced in the query.
+        // Lazy status-changelog sideload when `closed_at` or `solved_at` may be needed by the query.
         Dictionary<string, (DateTime? SolvedAt, DateTime? ClosedAt)>? statusTransitions = null;
-        var mentionsClosedAt = context.References.Mentions("closed_at");
-        var mentionsSolvedAt = context.References.Mentions("solved_at");
-        if (mentionsClosedAt || mentionsSolvedAt)
+        var needsClosedAt = context.References.Needs("closed_at");
+        var needsSolvedAt = context.References.Needs("solved_at");
+        if (needsClosedAt || needsSolvedAt)
         {
             var needChangelogIds = new List<string>();
             foreach (var issue in search.Issues)
@@ -304,8 +304,8 @@ public sealed partial class JsmDataService
                 var cssSt = NormalizeStatus(stName, stCatKey, context.ClosedStatuses);
                 var hasResDate = AtlassianJson.Timestamp(f, "resolutiondate") is not null;
 
-                if ((mentionsClosedAt && cssSt == "closed")
-                    || (mentionsSolvedAt && !hasResDate && cssSt is "solved" or "closed"))
+                if ((needsClosedAt && cssSt == "closed")
+                    || (needsSolvedAt && !hasResDate && cssSt is "solved" or "closed"))
                 {
                     needChangelogIds.Add(id);
                 }
@@ -313,8 +313,13 @@ public sealed partial class JsmDataService
 
             if (needChangelogIds.Count > 0)
             {
-                var changelogs = await ReadChangelogsAsync(context.Site, needChangelogIds, ["status"], cancellationToken).ConfigureAwait(false);
-                statusTransitions = ComputeStatusSolvedAndClosedTimestamps(changelogs.ByIssueId, context.ClosedStatuses);
+                var changelogsTask = ReadChangelogsAsync(context.Site, needChangelogIds, ["status"], cancellationToken);
+                var statusesTask = ReadStatusCatalogAsync(context.Site, cancellationToken);
+                await Task.WhenAll(changelogsTask, statusesTask).ConfigureAwait(false);
+                statusTransitions = ComputeStatusSolvedAndClosedTimestamps(
+                    (await changelogsTask.ConfigureAwait(false)).ByIssueId,
+                    await statusesTask.ConfigureAwait(false),
+                    context.ClosedStatuses);
             }
         }
 
@@ -361,7 +366,7 @@ public sealed partial class JsmDataService
                 : null;
 
             var rawChannel = ExtractIssueChannel(issue);
-            var firstResponseAt = ExtractFirstResponseAt(f, firstResponseSlaFields, requesterId, mentionsFirstResponse);
+            var firstResponseAt = ExtractFirstResponseAt(f, firstResponseSlaFields, requesterId, needsFirstResponse);
 
             DateTime? solvedAt = resolutionDate;
             DateTime? closedAt = null;
@@ -374,7 +379,7 @@ public sealed partial class JsmDataService
                 }
             }
 
-            if (cssStatus == "closed" && closedAt is null && mentionsClosedAt)
+            if (cssStatus == "closed" && closedAt is null && needsClosedAt)
             {
                 closedAt = statusCategoryChangedAt ?? resolutionDate;
             }
@@ -789,10 +794,51 @@ public sealed partial class JsmDataService
     private async Task<List<Row>> LoadQueuesAsync(ReadContext context, CancellationToken cancellationToken)
     {
         var queues = await ReadQueuesInScopeAsync(context, cancellationToken).ConfigureAwait(false);
+        if (queues.Count == 0)
+        {
+            return [];
+        }
+
+        decimal?[]? scopedCounts = null;
+        if (context.Scopes.Count > 0)
+        {
+            scopedCounts = new decimal?[queues.Count];
+            if (context.References.Needs("issue_count"))
+            {
+                if (queues.Count > Options.MaxFanoutTickets)
+                {
+                    throw new AtlassianRequestException(
+                        $"Reading scoped queue issue_count across {queues.Count} queues exceeds Jsm:MaxFanoutTickets ({Options.MaxFanoutTickets}); filter by service_desk_id or queue_id.");
+                }
+
+                var allowedTicketIds = await ReadScopedQueueTicketIdsAsync(context, queues.Select(static q => q.Desk).ToList(), cancellationToken)
+                    .ConfigureAwait(false);
+                if (allowedTicketIds.Count == 0)
+                {
+                    Array.Fill(scopedCounts, 0m);
+                }
+                else
+                {
+                    var perQueue = await FanOutAsync(queues, q => client.TryGetServiceDeskPagedAsync(
+                        context.Site,
+                        $"rest/servicedeskapi/servicedesk/{Uri.EscapeDataString(q.Desk.ServiceDeskId)}/queue/{Uri.EscapeDataString(q.RawQueueId)}/issue",
+                        null,
+                        ServiceDeskPageSize,
+                        reference: false,
+                        cancellationToken)).ConfigureAwait(false);
+
+                    for (var i = 0; i < queues.Count; i++)
+                    {
+                        scopedCounts[i] = (decimal)perQueue[i].Items.Count(
+                            issue => AtlassianJson.String(issue, "id") is { } id && allowedTicketIds.Contains(id));
+                    }
+                }
+            }
+        }
 
         return
         [
-            .. queues.Select(item => Stamp(context, new Row
+            .. queues.Select((item, index) => Stamp(context, new Row
             {
                 ["queue_id"] = item.QueueId,
                 ["raw_queue_id"] = item.RawQueueId,
@@ -801,7 +847,7 @@ public sealed partial class JsmDataService
                 ["queue_name"] = item.QueueName,
                 ["jql"] = AtlassianJson.String(item.Queue, "jql"),
                 ["fields"] = AtlassianJson.Join(AtlassianJson.Array(item.Queue, "fields").Select(AtlassianJson.Text)),
-                ["issue_count"] = AtlassianJson.Decimal(item.Queue, "issueCount")
+                ["issue_count"] = scopedCounts is not null ? scopedCounts[index] : AtlassianJson.Decimal(item.Queue, "issueCount")
             }, null, item.FetchedAt))
         ];
     }
@@ -820,6 +866,17 @@ public sealed partial class JsmDataService
                 $"Reading queue_tickets across {queues.Count} queues exceeds Jsm:MaxFanoutTickets ({Options.MaxFanoutTickets}); filter by service_desk_id or queue_id.");
         }
 
+        HashSet<string>? allowedTicketIds = null;
+        if (context.Scopes.Count > 0)
+        {
+            allowedTicketIds = await ReadScopedQueueTicketIdsAsync(context, queues.Select(static q => q.Desk).ToList(), cancellationToken)
+                .ConfigureAwait(false);
+            if (allowedTicketIds.Count == 0)
+            {
+                return [];
+            }
+        }
+
         var perQueue = await FanOutAsync(queues, q => client.TryGetServiceDeskPagedAsync(
             context.Site,
             $"rest/servicedeskapi/servicedesk/{Uri.EscapeDataString(q.Desk.ServiceDeskId)}/queue/{Uri.EscapeDataString(q.RawQueueId)}/issue",
@@ -836,7 +893,7 @@ public sealed partial class JsmDataService
             foreach (var issue in issues.Items)
             {
                 var ticketId = AtlassianJson.String(issue, "id");
-                if (ticketId is null)
+                if (ticketId is null || (allowedTicketIds is not null && !allowedTicketIds.Contains(ticketId)))
                 {
                     continue;
                 }
@@ -854,5 +911,31 @@ public sealed partial class JsmDataService
         }
 
         return rows;
+    }
+
+    private async Task<HashSet<string>> ReadScopedQueueTicketIdsAsync(
+        ReadContext context,
+        IReadOnlyCollection<ServiceDeskInfo> desks,
+        CancellationToken cancellationToken)
+    {
+        var projectIds = desks.Select(static d => d.ProjectId).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        if (projectIds.Count == 0)
+        {
+            return new HashSet<string>(StringComparer.Ordinal);
+        }
+
+        var jql = AtlassianJql.Build(new JqlIssueQuery(
+            context.Scopes,
+            projectIds,
+            [],
+            [],
+            [],
+            ["projectType = \"service_desk\""]));
+
+        var found = await client.SearchIssuesAsync(context.Site, jql, [], null, cancellationToken).ConfigureAwait(false);
+        return found.Items
+            .Select(static i => AtlassianJson.String(i, "id"))
+            .OfType<string>()
+            .ToHashSet(StringComparer.Ordinal);
     }
 }

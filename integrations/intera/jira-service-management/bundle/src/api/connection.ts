@@ -22,7 +22,7 @@ export async function resolvePendingAuthorization(
   if (!redirectUri) {
     const webhookUrl = context?.webhookUrls?.find((w) => w.handlerKey === OAUTH_CALLBACK_HANDLER_KEY)?.url?.trim() ?? '';
     if (webhookUrl) {
-      await client.put('/oauth/redirect-uri', { redirect_uri: webhookUrl }, REGISTRATION_TIMEOUT_MS);
+      await client.put('/oauth/redirect-uri', { redirect_uri: webhookUrl }, REGISTRATION_TIMEOUT_MS, context?.signal);
       redirectUri = webhookUrl;
     }
   }
@@ -34,7 +34,7 @@ export async function resolvePendingAuthorization(
     );
   }
 
-  const data = await client.get('/oauth/authorize-url', STATUS_TIMEOUT_MS);
+  const data = await client.get('/oauth/authorize-url', STATUS_TIMEOUT_MS, context?.signal);
   const url =
     typeof data === 'object' && data !== null && typeof (data as { url?: unknown }).url === 'string'
       ? (data as { url: string }).url

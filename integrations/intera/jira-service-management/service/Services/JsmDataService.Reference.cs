@@ -625,11 +625,19 @@ public sealed partial class JsmDataService
             try
             {
                 var (orgs, _) = await ReadOrganizationsInScopeAsync(context, ct).ConfigureAwait(false);
-                var orgIds = orgs
+                var allOrgIds = orgs
                     .Select(static o => AtlassianJson.String(o, "id"))
                     .OfType<string>()
-                    .Take(Options.MaxFanoutTickets)
                     .ToList();
+                if (allOrgIds.Count > Options.MaxFanoutTickets)
+                {
+                    logger.LogWarning(
+                        "User role directory organization scan capped at {MaxFanoutTickets} of {TotalOrganizations} organizations (Jsm:MaxFanoutTickets); users solely in the remaining organizations will omit organization_id.",
+                        Options.MaxFanoutTickets,
+                        allOrgIds.Count);
+                }
+
+                var orgIds = allOrgIds.Take(Options.MaxFanoutTickets).ToList();
 
                 var orgUsers = await FanOutAsync(orgIds, async orgId =>
                 {
@@ -809,6 +817,62 @@ public sealed partial class JsmDataService
             directory.Customers.Contains(accountId));
 
     // ---- Statuses & Custom Fields ---------------------------------------------------------------------------
+
+    private sealed record StatusCatalog(
+        IReadOnlyDictionary<string, (string? Name, string? CategoryKey)> ById,
+        IReadOnlyDictionary<string, string?> CategoryByName)
+    {
+        public static readonly StatusCatalog Empty = new(
+            new Dictionary<string, (string? Name, string? CategoryKey)>(StringComparer.OrdinalIgnoreCase),
+            new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase));
+
+        public string? ResolveCssStatus(string? statusId, string? statusName, IReadOnlySet<string> closedStatuses)
+        {
+            string? categoryKey = null;
+            var resolvedName = statusName;
+            if (!string.IsNullOrWhiteSpace(statusId) && ById.TryGetValue(statusId.Trim(), out var byId))
+            {
+                categoryKey = byId.CategoryKey;
+                resolvedName ??= byId.Name;
+            }
+            else if (!string.IsNullOrWhiteSpace(statusName))
+            {
+                CategoryByName.TryGetValue(statusName.Trim(), out categoryKey);
+            }
+
+            return NormalizeStatus(resolvedName, categoryKey, closedStatuses);
+        }
+    }
+
+    private Task<StatusCatalog> ReadStatusCatalogAsync(JsmSite site, CancellationToken cancellationToken) =>
+        client.CachedAsync(site, "status-catalog", reference: true, async ct =>
+        {
+            var response = await client.TryGetAsync(site, "rest/api/3/status", null, reference: true, ct).ConfigureAwait(false);
+            if (response is null || response.Root.ValueKind != JsonValueKind.Array)
+            {
+                return StatusCatalog.Empty;
+            }
+
+            var byId = new Dictionary<string, (string? Name, string? CategoryKey)>(StringComparer.OrdinalIgnoreCase);
+            var byName = new Dictionary<string, string?>(StringComparer.OrdinalIgnoreCase);
+            foreach (var status in response.Root.EnumerateArray())
+            {
+                var id = AtlassianJson.String(status, "id");
+                var name = AtlassianJson.String(status, "name");
+                var categoryKey = AtlassianJson.String(AtlassianJson.Object(status, "statusCategory"), "key");
+                if (id is not null)
+                {
+                    byId[id] = (name, categoryKey);
+                }
+
+                if (name is not null)
+                {
+                    byName.TryAdd(name, categoryKey);
+                }
+            }
+
+            return new StatusCatalog(byId, byName);
+        }, cancellationToken);
 
     private async Task<List<Row>> LoadStatusesAsync(ReadContext context, CancellationToken cancellationToken)
     {

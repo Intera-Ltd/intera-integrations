@@ -112,7 +112,7 @@ public sealed class JsmCssTests
         """;
 
     [Fact]
-    public async Task BasicAuth_Tickets_MapsCssFields_ResolvesResponsibleGroup_SideloadsClosedAtOnlyWhenMentioned_AndServesQueues()
+    public async Task BasicAuth_Tickets_SkipsChangelogOnUnrelatedAggregates_PopulatesClosedAtOnPassthrough_AndEnforcesQueueScopes()
     {
         var ct = TestContext.Current.CancellationToken;
         var tempDir = Path.Combine(Path.GetTempPath(), $"intera-jsm-basic-{Guid.NewGuid():N}");
@@ -266,7 +266,7 @@ public sealed class JsmCssTests
                         {
                           "isLastPage": true,
                           "values": [
-                            { "id": "10", "name": "Open VIP", "jql": "labels = vip", "fields": ["summary", "status"], "issueCount": 1 }
+                            { "id": "10", "name": "Open VIP", "jql": "status != Canceled ORDER BY created DESC", "fields": ["summary", "status"], "issueCount": 2 }
                           ]
                         }
                         """));
@@ -277,7 +277,10 @@ public sealed class JsmCssTests
                     return Task.FromResult(StubHttpMessageHandler.Json(HttpStatusCode.OK, """
                         {
                           "isLastPage": true,
-                          "values": [{ "id": "10482", "key": "SUP-248" }]
+                          "values": [
+                            { "id": "10482", "key": "SUP-248" },
+                            { "id": "10999", "key": "SUP-999" }
+                          ]
                         }
                         """));
                 }
@@ -299,11 +302,31 @@ public sealed class JsmCssTests
                 ct);
             using var client = app.GetTestClient();
 
-            // 1. Passthrough query on tickets does NOT trigger changelog bulkfetch unless closed_at is mentioned.
-            using var passthroughDoc = await PostQueryAsync(client, "tickets", new { top = 10 }, ct);
+            // 1. Aggregate query that does not touch closed_at / solved_at skips changelog bulkfetch.
+            using var aggDoc = await PostQueryAsync(
+                client,
+                "tickets",
+                new
+                {
+                    result = new
+                    {
+                        expressions = new object[]
+                        {
+                            new { alias = "css_status", expression = new { type = "field", field = "css_status" } },
+                            new { alias = "cnt", expression = new { type = "aggregate", action = "count" } }
+                        },
+                        groupBy = new[] { "css_status" }
+                    }
+                },
+                ct);
             Assert.Equal(0, changelogCalls);
+            Assert.Equal(1m, aggDoc.RootElement.GetProperty("data")[0].GetProperty("cnt").GetDecimal());
             Assert.True(sawBasicAuth);
             Assert.True(sawExperimentalHeader);
+
+            // 2. Whole-row passthrough query on tickets DOES sideload status changelog so closed_at is populated.
+            using var passthroughDoc = await PostQueryAsync(client, "tickets", new { top = 10 }, ct);
+            Assert.Equal(1, changelogCalls);
 
             var ticket = passthroughDoc.RootElement.GetProperty("data")[0];
             Assert.Equal("10482", ticket.GetProperty("ticket_id").GetString());
@@ -319,35 +342,29 @@ public sealed class JsmCssTests
             Assert.Equal("sim, vip", ticket.GetProperty("tags").GetString());
             Assert.Equal("https://acme.atlassian.net/browse/SUP-248", ticket.GetProperty("ticket_url").GetString());
             Assert.Equal(DateTimeOffset.Parse("2026-11-20T09:18:00Z"), ticket.GetProperty("first_response_at").GetDateTimeOffset());
-            Assert.Equal(JsonValueKind.Null, ticket.GetProperty("closed_at").ValueKind);
+            Assert.Equal(DateTimeOffset.Parse("2026-11-20T13:45:00Z"), ticket.GetProperty("closed_at").GetDateTimeOffset());
 
-            // 2. Query explicitly referencing `closed_at` sideloads status changelog and populates exact transition time.
-            using var closedDoc = await PostQueryAsync(
-                client,
-                "tickets",
-                new
-                {
-                    filter = new { type = "condition", field = "closed_at", operator_ = "IS_NOT_NULL" },
-                    order = new[] { new { field = "closed_at", direction = "desc" } }
-                },
-                ct,
-                replaceOperatorKey: true);
-            Assert.Equal(1, changelogCalls);
-            var closedTicket = closedDoc.RootElement.GetProperty("data")[0];
-            Assert.Equal(DateTimeOffset.Parse("2026-11-20T13:45:00Z"), closedTicket.GetProperty("closed_at").GetDateTimeOffset());
-
-            // 3. Companion M:N sources: ticket_organizations, ticket_participants, queues, queue_tickets.
+            // 3. Companion M:N sources & JQL scope enforcement on queues + queue_tickets.
             using var tOrgs = await PostQueryAsync(client, "ticket_organizations", new { top = 10 }, ct);
             Assert.Equal("10482:300", tOrgs.RootElement.GetProperty("data")[0].GetProperty("ticket_organization_id").GetString());
 
             using var tParts = await PostQueryAsync(client, "ticket_participants", new { top = 10 }, ct);
             Assert.Equal("u-part-1", tParts.RootElement.GetProperty("data")[0].GetProperty("user_id").GetString());
 
-            using var queues = await PostQueryAsync(client, "queues", new { top = 10 }, ct);
-            Assert.Equal("2:10", queues.RootElement.GetProperty("data")[0].GetProperty("queue_id").GetString());
+            using var unscopedQueues = await PostQueryAsync(client, "queues", new { top = 10 }, ct);
+            Assert.Equal("2:10", unscopedQueues.RootElement.GetProperty("data")[0].GetProperty("queue_id").GetString());
+            Assert.Equal(2m, unscopedQueues.RootElement.GetProperty("data")[0].GetProperty("issue_count").GetDecimal());
 
-            using var qTickets = await PostQueryAsync(client, "queue_tickets", new { top = 10 }, ct);
-            Assert.Equal("2:10:10482", qTickets.RootElement.GetProperty("data")[0].GetProperty("queue_ticket_id").GetString());
+            using var unscopedQTickets = await PostQueryAsync(client, "queue_tickets", new { top = 10 }, ct);
+            Assert.Equal(2, unscopedQTickets.RootElement.GetProperty("data").GetArrayLength());
+
+            var scopeHeaders = new Dictionary<string, string> { ["X-Jsm-Jql-Scope"] = Uri.EscapeDataString("labels = vip") };
+            using var scopedQueues = await PostQueryAsync(client, "queues", new { top = 10 }, ct, headers: scopeHeaders);
+            Assert.Equal(1m, scopedQueues.RootElement.GetProperty("data")[0].GetProperty("issue_count").GetDecimal());
+
+            using var scopedQTickets = await PostQueryAsync(client, "queue_tickets", new { top = 10 }, ct, headers: scopeHeaders);
+            Assert.Equal(1, scopedQTickets.RootElement.GetProperty("data").GetArrayLength());
+            Assert.Equal("2:10:10482", scopedQTickets.RootElement.GetProperty("data")[0].GetProperty("queue_ticket_id").GetString());
         }
         finally
         {
@@ -363,34 +380,49 @@ public sealed class JsmCssTests
     {
         var ct = TestContext.Current.CancellationToken;
         var tempDir = Path.Combine(Path.GetTempPath(), $"intera-jsm-css-{Guid.NewGuid():N}");
+        var capturedJqls = new List<string>();
 
         try
         {
-            var upstream = new StubHttpMessageHandler((request, _) =>
+            var upstream = new StubHttpMessageHandler(async (request, token) =>
             {
                 var url = request.RequestUri!.AbsoluteUri;
                 if (url.EndsWith("/rest/api/3/field", StringComparison.Ordinal))
                 {
-                    return Task.FromResult(StubHttpMessageHandler.Json(HttpStatusCode.OK, FieldCatalogJson));
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, FieldCatalogJson);
+                }
+
+                if (url.EndsWith("/rest/api/3/status", StringComparison.Ordinal))
+                {
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                        [
+                          { "id": "10025", "name": "Work in progress", "statusCategory": { "id": "4", "key": "indeterminate", "name": "In Progress" } },
+                          { "id": "10026", "name": "Completed Request", "statusCategory": { "id": "3", "key": "done", "name": "Done" } }
+                        ]
+                        """);
                 }
 
                 if (url.Contains("/rest/servicedeskapi/servicedesk?", StringComparison.Ordinal))
                 {
-                    return Task.FromResult(StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
                         { "isLastPage": true, "values": [{ "id": "2", "projectId": "10100", "projectKey": "SUP", "projectName": "Support" }] }
-                        """));
+                        """);
                 }
 
                 if (url.Contains("/rest/api/3/project/search?", StringComparison.Ordinal))
                 {
-                    return Task.FromResult(StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
                         { "isLast": true, "values": [{ "id": "10100", "key": "SUP", "name": "Support", "projectTypeKey": "service_desk" }] }
-                        """));
+                        """);
                 }
 
                 if (url.EndsWith("/rest/api/3/search/jql", StringComparison.Ordinal))
                 {
-                    return Task.FromResult(StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                    var reqJson = await request.Content!.ReadAsStringAsync(token).ConfigureAwait(false);
+                    using var reqDoc = JsonDocument.Parse(reqJson);
+                    capturedJqls.Add(reqDoc.RootElement.GetProperty("jql").GetString() ?? string.Empty);
+
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
                         {
                           "isLast": true,
                           "issues": [
@@ -403,11 +435,11 @@ public sealed class JsmCssTests
                               },
                               "fields": {
                                 "project": { "id": "10100", "key": "SUP" },
-                                "status": { "id": "5", "name": "Resolved", "statusCategory": { "key": "done" } },
+                                "status": { "id": "10026", "name": "Completed Request", "statusCategory": { "key": "done" } },
                                 "reporter": { "accountId": "u-cust-1", "displayName": "Alice" },
                                 "assignee": { "accountId": "u-agent-2", "displayName": "Agent Two" },
                                 "created": "2026-11-20T10:00:00.000+0000",
-                                "updated": "2026-11-20T13:00:00.000+0000",
+                                "updated": "2026-12-15T10:00:00.000+0000",
                                 "resolutiondate": "2026-11-20T13:00:00.000+0000",
                                 "comment": {
                                   "comments": [
@@ -477,12 +509,12 @@ public sealed class JsmCssTests
                             }
                           ]
                         }
-                        """));
+                        """);
                 }
 
                 if (url.EndsWith("/rest/api/3/changelog/bulkfetch", StringComparison.Ordinal))
                 {
-                    return Task.FromResult(StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
                         {
                           "issueChangeLogs": [
                             {
@@ -494,7 +526,7 @@ public sealed class JsmCssTests
                                   "author": { "accountId": "u-agent-1" },
                                   "items": [
                                     { "field": "assignee", "fieldId": "assignee", "from": "u-agent-1", "fromString": "Agent One", "to": "u-agent-2", "toString": "Agent Two" },
-                                    { "field": "status", "fieldId": "status", "fromString": "Open", "toString": "Waiting for customer" }
+                                    { "field": "status", "fieldId": "status", "from": "10025", "fromString": "Work in progress", "toString": "Waiting for customer" }
                                   ]
                                 },
                                 {
@@ -502,7 +534,7 @@ public sealed class JsmCssTests
                                   "created": "2026-11-20T11:00:00.000+0000",
                                   "author": { "accountId": "u-agent-2" },
                                   "items": [
-                                    { "field": "status", "fieldId": "status", "fromString": "Waiting for customer", "toString": "Resolved" }
+                                    { "field": "status", "fieldId": "status", "fromString": "Waiting for customer", "to": "10026", "toString": "Completed Request" }
                                   ]
                                 },
                                 {
@@ -510,7 +542,7 @@ public sealed class JsmCssTests
                                   "created": "2026-11-20T11:30:00.000+0000",
                                   "author": { "accountId": "u-cust-1" },
                                   "items": [
-                                    { "field": "status", "fieldId": "status", "fromString": "Resolved", "toString": "On hold" }
+                                    { "field": "status", "fieldId": "status", "from": "10026", "fromString": "Completed Request", "toString": "On hold" }
                                   ]
                                 },
                                 {
@@ -518,19 +550,19 @@ public sealed class JsmCssTests
                                   "created": "2026-11-20T13:00:00.000+0000",
                                   "author": { "accountId": "u-agent-2" },
                                   "items": [
-                                    { "field": "status", "fieldId": "status", "fromString": "On hold", "toString": "Resolved" }
+                                    { "field": "status", "fieldId": "status", "fromString": "On hold", "to": "10026", "toString": "Completed Request" }
                                   ]
                                 }
                               ]
                             }
                           ]
                         }
-                        """));
+                        """);
                 }
 
                 if (url.Contains("/rest/servicedeskapi/request/2001/comment?", StringComparison.Ordinal))
                 {
-                    return Task.FromResult(StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
                         {
                           "isLastPage": true,
                           "values": [
@@ -551,12 +583,12 @@ public sealed class JsmCssTests
                             }
                           ]
                         }
-                        """));
+                        """);
                 }
 
                 if (url.Contains("/rest/servicedeskapi/request/2001/attachment?", StringComparison.Ordinal))
                 {
-                    return Task.FromResult(StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
                         {
                           "isLastPage": true,
                           "values": [
@@ -572,10 +604,10 @@ public sealed class JsmCssTests
                             }
                           ]
                         }
-                        """));
+                        """);
                 }
 
-                return Task.FromResult(StubHttpMessageHandler.Json(HttpStatusCode.NotFound, "{}"));
+                return StubHttpMessageHandler.Json(HttpStatusCode.NotFound, "{}");
             });
 
             await using var app = await StartAppAsync(
@@ -643,8 +675,27 @@ public sealed class JsmCssTests
             Assert.DoesNotContain("user:pass", downloadUrl, StringComparison.Ordinal);
             Assert.Equal("https://acme.atlassian.net/rest/api/3/attachment/content/att-99?version=2", downloadUrl);
 
-            // 6. CSAT: 4 stars -> score_percent = 75, css_rating = good, feedback property comment preserved.
-            using var csatDoc = await PostQueryAsync(client, "satisfaction_ratings", new { top = 10 }, ct);
+            // 6. CSAT: 4 stars -> score_percent = 75, css_rating = good, feedback property comment preserved,
+            // and upper bound on source_updated_at is NOT pushed to JQL `updated <=` (ticket updated later in Dec still returned).
+            capturedJqls.Clear();
+            using var csatDoc = await PostQueryAsync(
+                client,
+                "satisfaction_ratings",
+                new
+                {
+                    filter = new
+                    {
+                        type = "condition",
+                        field = "source_updated_at",
+                        operator_ = "<=",
+                        value = "2026-11-25T00:00:00Z"
+                    }
+                },
+                ct,
+                replaceOperatorKey: true);
+            Assert.Single(capturedJqls);
+            Assert.DoesNotContain("updated <=", capturedJqls[0], StringComparison.OrdinalIgnoreCase);
+
             var csat = csatDoc.RootElement.GetProperty("data")[0];
             Assert.Equal(4m, csat.GetProperty("raw_rating").GetDecimal());
             Assert.Equal(75m, csat.GetProperty("score_percent").GetDecimal());
@@ -804,6 +855,150 @@ public sealed class JsmCssTests
         }
     }
 
+    [Fact]
+    public async Task ErrorPropagation_ScopeMismatch401_AndGrantCacheIsolation()
+    {
+        var ct = TestContext.Current.CancellationToken;
+        var tempDir = Path.Combine(Path.GetTempPath(), $"intera-jsm-errors-{Guid.NewGuid():N}");
+        var tokenRefreshCalls = 0;
+        var statusFetchCalls = 0;
+        var returnScopeMismatchOnGroups = false;
+
+        try
+        {
+            var upstream = new StubHttpMessageHandler(async (request, token) =>
+            {
+                var url = request.RequestUri!.AbsoluteUri;
+                if (url.EndsWith("/oauth/token", StringComparison.Ordinal))
+                {
+                    var body = await request.Content!.ReadAsStringAsync(token).ConfigureAwait(false);
+                    if (body.Contains("refresh_token", StringComparison.Ordinal))
+                    {
+                        Interlocked.Increment(ref tokenRefreshCalls);
+                    }
+
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                        { "access_token": "oauth-acc-2", "refresh_token": "oauth-ref-2", "expires_in": 3600, "token_type": "Bearer", "scope": "read:servicedesk-request read:jira-work" }
+                        """);
+                }
+
+                if (url.EndsWith("/oauth/token/accessible-resources", StringComparison.Ordinal))
+                {
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                        [{ "id": "cloud-1", "url": "https://acme.atlassian.net", "name": "Acme", "scopes": ["read:servicedesk-request", "read:jira-work"] }]
+                        """);
+                }
+
+                if (url.EndsWith("/ex/jira/cloud-1/rest/api/3/status", StringComparison.Ordinal))
+                {
+                    var call = Interlocked.Increment(ref statusFetchCalls);
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, $$$"""
+                        [{ "id": "1", "name": "Status-{{{call}}}", "statusCategory": { "id": "2", "key": "new", "name": "To Do" } }]
+                        """);
+                }
+
+                if (url.Contains("/ex/jira/cloud-1/rest/api/3/group/bulk?", StringComparison.Ordinal) && returnScopeMismatchOnGroups)
+                {
+                    return StubHttpMessageHandler.Json(HttpStatusCode.Unauthorized, """
+                        { "code": 401, "message": "Unauthorized; scope does not match" }
+                        """);
+                }
+
+                if (url.Contains("/ex/jira/cloud-1/rest/servicedeskapi/servicedesk?", StringComparison.Ordinal))
+                {
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                        { "isLastPage": true, "values": [{ "id": "2", "projectId": "10100", "projectKey": "SUP", "projectName": "Support" }] }
+                        """);
+                }
+
+                if (url.Contains("/ex/jira/cloud-1/rest/api/3/project/search?", StringComparison.Ordinal))
+                {
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                        { "isLast": true, "values": [{ "id": "10100", "key": "SUP", "name": "Support", "projectTypeKey": "service_desk" }] }
+                        """);
+                }
+
+                if (url.EndsWith("/ex/jira/cloud-1/rest/api/3/search/jql", StringComparison.Ordinal))
+                {
+                    return StubHttpMessageHandler.Json(HttpStatusCode.OK, """
+                        { "isLast": true, "issues": [{ "id": "10404", "key": "SUP-404", "fields": { "project": { "id": "10100", "key": "SUP" }, "updated": "2026-11-20T10:00:00.000+0000" } }] }
+                        """);
+                }
+
+                if (url.Contains("/ex/jira/cloud-1/rest/servicedeskapi/request/10404/comment?", StringComparison.Ordinal))
+                {
+                    return StubHttpMessageHandler.Json(HttpStatusCode.BadRequest, """
+                        { "errorMessage": "Invalid parameter on request 10404" }
+                        """);
+                }
+
+                return StubHttpMessageHandler.Json(HttpStatusCode.NotFound, "{}");
+            });
+
+            await using var app = await StartAppAsync(
+                tempDir,
+                upstream,
+                o =>
+                {
+                    o.ClientId = "oauth-client";
+                    o.ClientSecret = "oauth-secret";
+                },
+                ct,
+                seedOAuthToken: true);
+            using var client = app.GetTestClient();
+
+            // 1. 400 on /request/10404/comment must NOT be swallowed as a 404 by TryGetServiceDeskPagedAsync.
+            using (var badReq = new HttpRequestMessage(HttpMethod.Post, "/api/Source/ticket_comments/query")
+            {
+                Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json")
+            })
+            {
+                badReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", InboundToken);
+                using var badRes = await client.SendAsync(badReq, ct);
+                Assert.Equal(HttpStatusCode.BadRequest, badRes.StatusCode);
+            }
+
+            // 2. 401 "scope does not match" surfaces as 401 without rotating the OAuth refresh token.
+            returnScopeMismatchOnGroups = true;
+            using (var scopeReq = new HttpRequestMessage(HttpMethod.Post, "/api/Source/groups/query")
+            {
+                Content = new StringContent("{}", System.Text.Encoding.UTF8, "application/json")
+            })
+            {
+                scopeReq.Headers.Authorization = new AuthenticationHeaderValue("Bearer", InboundToken);
+                using var scopeRes = await client.SendAsync(scopeReq, ct);
+                Assert.Equal(HttpStatusCode.Unauthorized, scopeRes.StatusCode);
+                Assert.Equal(0, tokenRefreshCalls);
+            }
+
+            // 3. Cached responses under the old OAuth grant are bypassed once a new authorization code is exchanged.
+            using var firstStatus = await PostQueryAsync(client, "statuses", new { top = 10 }, ct);
+            Assert.Equal("Status-1", firstStatus.RootElement.GetProperty("data")[0].GetProperty("name").GetString());
+            Assert.Equal(1, statusFetchCalls);
+
+            using var cachedStatus = await PostQueryAsync(client, "statuses", new { top = 10 }, ct);
+            Assert.Equal("Status-1", cachedStatus.RootElement.GetProperty("data")[0].GetProperty("name").GetString());
+            Assert.Equal(1, statusFetchCalls);
+
+            var tokenSvc = app.Services.GetRequiredService<AtlassianTokenService<JsmOptions>>();
+            await tokenSvc.RegisterRedirectUriAsync("https://core.example.com/api/webhooks/jsm", ct);
+            var authUrl = await tokenSvc.BuildAuthorizationUrlAsync(ct);
+            var state = System.Web.HttpUtility.ParseQueryString(new Uri(authUrl).Query)["state"]!;
+            await tokenSvc.ExchangeAuthorizationCodeAsync("new-auth-code", state, ct);
+
+            using var postReauthStatus = await PostQueryAsync(client, "statuses", new { top = 10 }, ct);
+            Assert.Equal("Status-2", postReauthStatus.RootElement.GetProperty("data")[0].GetProperty("name").GetString());
+            Assert.Equal(2, statusFetchCalls);
+        }
+        finally
+        {
+            if (Directory.Exists(tempDir))
+            {
+                Directory.Delete(tempDir, recursive: true);
+            }
+        }
+    }
+
     private static async Task<WebApplication> StartAppAsync(
         string tempDir,
         HttpMessageHandler upstreamHandler,
@@ -873,7 +1068,8 @@ public sealed class JsmCssTests
         string source,
         object body,
         CancellationToken ct,
-        bool replaceOperatorKey = false)
+        bool replaceOperatorKey = false,
+        IReadOnlyDictionary<string, string>? headers = null)
     {
         var json = JsonSerializer.Serialize(body);
         if (replaceOperatorKey)
@@ -886,6 +1082,13 @@ public sealed class JsmCssTests
             Content = new StringContent(json, System.Text.Encoding.UTF8, "application/json")
         };
         req.Headers.Authorization = new AuthenticationHeaderValue("Bearer", InboundToken);
+        if (headers is not null)
+        {
+            foreach (var (key, value) in headers)
+            {
+                req.Headers.TryAddWithoutValidation(key, value);
+            }
+        }
 
         using var res = await client.SendAsync(req, ct).ConfigureAwait(false);
         var resText = await res.Content.ReadAsStringAsync(ct).ConfigureAwait(false);

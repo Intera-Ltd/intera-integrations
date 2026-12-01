@@ -189,7 +189,11 @@ public sealed partial class JsmDataService
             .Distinct(StringComparer.Ordinal)
             .ToList();
 
-        var changelogs = await ReadChangelogsAsync(context.Site, issueIds, [], cancellationToken).ConfigureAwait(false);
+        var changelogsTask = ReadChangelogsAsync(context.Site, issueIds, [], cancellationToken);
+        var statusesTask = ReadStatusCatalogAsync(context.Site, cancellationToken);
+        await Task.WhenAll(changelogsTask, statusesTask).ConfigureAwait(false);
+        var changelogs = await changelogsTask.ConfigureAwait(false);
+        var statusCatalog = await statusesTask.ConfigureAwait(false);
 
         var rows = new List<Row>(search.Issues.Count);
         foreach (var issue in search.Issues)
@@ -206,6 +210,7 @@ public sealed partial class JsmDataService
                 ticketId,
                 issue,
                 histories ?? [],
+                statusCatalog,
                 catalog.SlaFields,
                 groupField,
                 search.FetchedAt));
@@ -219,6 +224,7 @@ public sealed partial class JsmDataService
         string ticketId,
         JsonElement issue,
         IReadOnlyList<JsonElement> histories,
+        StatusCatalog statusCatalog,
         IReadOnlyList<JsmFieldInfo> slaFields,
         JsmFieldInfo? groupField,
         DateTime fetchedAt)
@@ -293,8 +299,8 @@ public sealed partial class JsmDataService
                     || string.Equals(fieldName, "status", StringComparison.OrdinalIgnoreCase))
                 {
                     statusUpdatedAt = changedAt ?? statusUpdatedAt;
-                    var fromCss = NormalizeStatus(fromStr, null, context.ClosedStatuses);
-                    var toCss = NormalizeStatus(toStr, null, context.ClosedStatuses);
+                    var fromCss = statusCatalog.ResolveCssStatus(fromVal, fromStr, context.ClosedStatuses);
+                    var toCss = statusCatalog.ResolveCssStatus(toVal, toStr, context.ClosedStatuses);
 
                     if (changedAt is { } moment)
                     {
@@ -806,6 +812,7 @@ public sealed partial class JsmDataService
 
     private static Dictionary<string, (DateTime? SolvedAt, DateTime? ClosedAt)> ComputeStatusSolvedAndClosedTimestamps(
         IReadOnlyDictionary<string, List<JsonElement>> historiesByIssueId,
+        StatusCatalog statusCatalog,
         IReadOnlySet<string> closedStatuses)
     {
         var result = new Dictionary<string, (DateTime? SolvedAt, DateTime? ClosedAt)>(StringComparer.Ordinal);
@@ -830,7 +837,10 @@ public sealed partial class JsmDataService
                         continue;
                     }
 
-                    var toCss = NormalizeStatus(AtlassianJson.String(item, "toString"), null, closedStatuses);
+                    var toCss = statusCatalog.ResolveCssStatus(
+                        AtlassianJson.String(item, "to"),
+                        AtlassianJson.String(item, "toString"),
+                        closedStatuses);
                     if (toCss == "solved")
                     {
                         solvedAt = at;
@@ -967,7 +977,7 @@ public sealed partial class JsmDataService
         var extraClauses = new List<string>();
         var dateMappings = new List<DateMapping>
         {
-            new(JsmSources.SourceUpdatedAtField, "updated", Upper: true)
+            new(JsmSources.SourceUpdatedAtField, "updated", Upper: false)
         };
 
         var fields = new List<string> { "project", "updated", "resolutiondate" };

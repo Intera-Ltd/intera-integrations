@@ -8,6 +8,7 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
 using System.Text;
 using System.Text.Json;
 
@@ -131,7 +132,7 @@ public sealed class JsmClient(
         var url = BuildUrl(site, path, query);
         var isServiceDesk = IsServiceDeskPath(path);
         return cache.GetOrAddAsync(
-            $"get|{url}",
+            $"get|{AuthCacheKey()}|{url}",
             Lifetime(reference),
             ct => SendAsync(HttpMethod.Get, url, null, site.Id, isServiceDesk, ct),
             cancellationToken);
@@ -148,7 +149,7 @@ public sealed class JsmClient(
         {
             return await GetAsync(site, path, query, reference, cancellationToken).ConfigureAwait(false);
         }
-        catch (AtlassianRequestException ex) when (ex.Message.Contains("404", StringComparison.Ordinal) || ex.Message.Contains("Not Found", StringComparison.OrdinalIgnoreCase) || ex.Message.Contains("does not exist", StringComparison.OrdinalIgnoreCase))
+        catch (AtlassianRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
             return null;
         }
@@ -162,7 +163,7 @@ public sealed class JsmClient(
 
     public Task<T> CachedAsync<T>(JsmSite site, string key, bool reference, Func<CancellationToken, Task<T>> load, CancellationToken cancellationToken)
         where T : class =>
-        cache.GetOrAddAsync($"composite|{site.Id}|{key}", Lifetime(reference), load, cancellationToken);
+        cache.GetOrAddAsync($"composite|{AuthCacheKey()}|{site.Id}|{key}", Lifetime(reference), load, cancellationToken);
 
     public Task<JsmCollection> GetPlatformPagedAsync(
         JsmSite site,
@@ -177,7 +178,7 @@ public sealed class JsmClient(
 
         var baseUrl = BuildUrl(site, path, query);
         return cache.GetOrAddAsync(
-            $"paged-v3|{pageSize}|{itemsProperty}|{baseUrl}",
+            $"paged-v3|{AuthCacheKey()}|{pageSize}|{itemsProperty}|{baseUrl}",
             Lifetime(reference),
             ct => ReadPlatformPagesAsync(site, path, query, itemsProperty, pageSize, ct),
             cancellationToken);
@@ -196,7 +197,7 @@ public sealed class JsmClient(
         var capped = Math.Clamp(pageSize, 1, 50);
         var baseUrl = BuildUrl(site, path, query);
         return cache.GetOrAddAsync(
-            $"paged-sd|{capped}|{baseUrl}",
+            $"paged-sd|{AuthCacheKey()}|{capped}|{baseUrl}",
             Lifetime(reference),
             ct => ReadServiceDeskPagesAsync(site, path, query, capped, ct),
             cancellationToken);
@@ -214,7 +215,7 @@ public sealed class JsmClient(
         {
             return await GetServiceDeskPagedAsync(site, path, query, pageSize, reference, cancellationToken).ConfigureAwait(false);
         }
-        catch (AtlassianRequestException)
+        catch (AtlassianRequestException ex) when (ex.StatusCode == HttpStatusCode.NotFound)
         {
             return new JsmCollection([], DateTime.UtcNow);
         }
@@ -232,7 +233,7 @@ public sealed class JsmClient(
         var orderedFields = fields.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         var orderedProps = (properties ?? []).Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         return cache.GetOrAddAsync(
-            $"search|{site.Id}|{jql}|{string.Join(',', orderedFields)}|{string.Join(',', orderedProps)}",
+            $"search|{AuthCacheKey()}|{site.Id}|{jql}|{string.Join(',', orderedFields)}|{string.Join(',', orderedProps)}",
             Lifetime(reference: false),
             ct => SearchPagesAsync(site, jql, orderedFields, orderedProps, ct),
             cancellationToken);
@@ -448,12 +449,18 @@ public sealed class JsmClient(
                     return new JsmResponse(Parse(text, url), fetchedAt);
                 }
 
-                if (response.StatusCode == HttpStatusCode.Unauthorized && !useBasic && !refreshed)
+                if (response.StatusCode == HttpStatusCode.Unauthorized
+                    && !useBasic
+                    && !refreshed
+                    && !IsScopeMismatch(text))
                 {
-                    logger.LogInformation("Atlassian refused the access token for {Url}; refreshing once.", url);
-                    authValue = await tokens.RefreshAfterRejectionAsync(authValue, cancellationToken).ConfigureAwait(false);
                     refreshed = true;
-                    continue;
+                    if (await tokens.TryRefreshAfterRejectionAsync(authValue, cancellationToken).ConfigureAwait(false) is { } replacement)
+                    {
+                        logger.LogInformation("Atlassian refused the access token for {Url}; retrying with refreshed token.", url);
+                        authValue = replacement;
+                        continue;
+                    }
                 }
 
                 if (response.StatusCode is HttpStatusCode.TooManyRequests or HttpStatusCode.ServiceUnavailable)
@@ -522,6 +529,20 @@ public sealed class JsmClient(
     private TimeSpan Lifetime(bool reference) =>
         TimeSpan.FromSeconds(reference ? Options.ReferenceCacheSeconds : Options.CacheSeconds);
 
+    private string AuthCacheKey()
+    {
+        if (!Options.HasBasicAuth)
+        {
+            return $"oauth:{tokens.GrantVersion}";
+        }
+
+        var fingerprint = SHA256.HashData(Encoding.UTF8.GetBytes($"{Options.SiteUrl.Trim()}|{Options.Email.Trim()}|{Options.ApiToken.Trim()}"));
+        return $"basic:{Convert.ToHexString(fingerprint.AsSpan(0, 8))}";
+    }
+
+    private static bool IsScopeMismatch(string body) =>
+        body.Contains("scope does not match", StringComparison.OrdinalIgnoreCase);
+
     private static bool IsServiceDeskPath(string path) =>
         path.TrimStart('/').StartsWith("rest/servicedeskapi", StringComparison.OrdinalIgnoreCase);
 
@@ -581,7 +602,8 @@ public sealed class JsmClient(
             HttpStatusCode.Forbidden => new AtlassianAuthorizationException(
                 $"Jira Service Management refused {path} ({detail}). The authenticated account lacks the required Jira/Service Desk permission, or the OAuth grant lacks the scope."),
             HttpStatusCode.BadRequest or HttpStatusCode.NotFound => new AtlassianRequestException(
-                $"Jira Service Management refused {path} ({(int)status}): {detail}"),
+                $"Jira Service Management refused {path} ({(int)status}): {detail}",
+                status),
             _ => new AtlassianUpstreamException($"Jira Service Management answered {(int)status} for {path}: {detail}")
         };
     }
