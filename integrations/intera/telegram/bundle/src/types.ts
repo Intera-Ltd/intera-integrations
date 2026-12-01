@@ -16,6 +16,22 @@ export type TMessagingTransportSettingFieldKind =
   | 'user_link';
 
 /**
+ * Reason code of a failed connection test or link start: Core translates it
+ * into the user's language, the error message stays the fallback
+ * (`MESSAGING_TRANSPORT_FAILURE_REASONS` in the SDK).
+ */
+export type TMessagingTransportFailureReason =
+  | 'credentials_invalid'
+  | 'credentials_rejected'
+  | 'not_found'
+  | 'address_invalid'
+  | 'unreachable'
+  | 'timeout'
+  | 'rate_limited'
+  | 'webhook_set'
+  | 'in_use';
+
+/**
  * Text Core shows in the UI: a plain string, or per language — `ru` for
  * Russian-speaking users, `en` for everyone else.
  */

@@ -68,7 +68,7 @@ describe('manifest and exports', () => {
   it('exports the runtime manifest, no data sources and the telegram transport', () => {
     assert.deepEqual(distBundle.manifest, bundle.manifest);
     assert.equal(bundle.manifest.id, 'telegram-transport');
-    assert.equal(bundle.manifest.version, '1.0.4');
+    assert.equal(bundle.manifest.version, '1.0.5');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.equal(bundle.manifest.iconFile, 'assets/icon.svg');
     assert.deepEqual(distBundle.dataSources, []);
@@ -133,6 +133,56 @@ describe('testTransport', () => {
     const error = await api.hooks.testTransport({ globalSettings: SETTINGS }).catch((reason) => reason);
     assert.match(error.message, /unreachable/);
     assert.equal(error.message.includes(TOKEN), false);
+  });
+});
+
+describe('failure reason codes for Core to translate', () => {
+  async function failureOf(answers, globalSettings = SETTINGS) {
+    const api = fakeApi(...answers);
+    return api.hooks.testTransport({ globalSettings }).then(
+      () => {
+        throw new Error('the test passed');
+      },
+      (error) => error,
+    );
+  }
+
+  const cases = [
+    ['a rejected token', [fail(401, 'Unauthorized')], 'credentials_rejected'],
+    ['an unknown token or address', [fail(404, 'Not Found')], 'not_found'],
+    ['an unreachable API', [new Error('ECONNREFUSED')], 'unreachable'],
+    ['a webhook on the bot', [fail(409, "Conflict: can't use getUpdates while webhook is active")], 'webhook_set'],
+    ['another reader of the bot', [fail(409, 'Conflict: terminated by other getUpdates request')], 'in_use'],
+  ];
+  for (const [name, answers, reason] of cases) {
+    it(`marks ${name}`, async () => {
+      assert.equal((await failureOf(answers)).reason, reason);
+    });
+  }
+
+  it('marks bad settings before any call', async () => {
+    assert.equal((await failureOf([], {})).reason, 'credentials_invalid');
+    assert.equal((await failureOf([], { bot_token: 'abc/../x' })).reason, 'credentials_invalid');
+    assert.equal((await failureOf([], { bot_token: TOKEN, api_base_url: 'ftp://x' })).reason, 'address_invalid');
+  });
+
+  it('passes the wait of a long rate limit', async () => {
+    const error = await failureOf([fail(429, 'Too Many Requests', 3600)]);
+    assert.equal(error.reason, 'rate_limited');
+    assert.equal(error.retryAfterSec, 3600);
+  });
+
+  it('keeps the English text as the fallback and gives no code to others', async () => {
+    const error = await failureOf([fail(400, 'Bad Request: odd')]);
+    assert.equal(error.reason, undefined);
+    assert.equal(error.retryAfterSec, undefined);
+    assert.equal(error.message, 'Telegram rejected the request: Bad Request: odd');
+  });
+
+  it('marks link start failures too', async () => {
+    const api = fakeApi(fail(401, 'Unauthorized'));
+    const error = await api.hooks.beginUserLink({ globalSettings: SETTINGS, linkToken: LINK_TOKEN }).catch((e) => e);
+    assert.equal(error.reason, 'credentials_rejected');
   });
 });
 
