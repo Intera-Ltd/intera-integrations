@@ -1,0 +1,20 @@
+# Catalog manifest of the Telegram integration (notification transport).
+# Reference: docs/manifest-reference.md
+id: intera.telegram
+name: Telegram
+version: '1.0.3'
+# Same id as the bundle that INTERA shipped before the Library, so existing
+# connections are adopted by Marketplace instead of being duplicated.
+runtime_id: telegram-transport
+developer:
+  id: intera
+compatibility:
+  # Messaging transport providers with setup_guide and installationName.
+  intera_min: '0.5.273'
+  integration_contract: 2
+categories: [monitoring]
+# No data sources, metrics, assets, widgets or writeback: the bundle exports a
+# messaging transport provider only, which has no capability flag yet.
+license: Apache-2.0
+deployment:
+  type: none
