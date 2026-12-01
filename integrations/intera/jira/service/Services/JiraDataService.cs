@@ -1,7 +1,8 @@
+using Intera.Common.Infrastructure.Atlassian;
+using Intera.Common.Infrastructure.Caching;
 using Intera.Common.Infrastructure.Query;
 using Intera.Common.Models.Query;
 using Intera.Jira.Api.Clients;
-using Intera.Jira.Api.Infrastructure;
 using Intera.Jira.Api.Models;
 using Intera.Jira.Api.Options;
 using Microsoft.Extensions.Options;
@@ -57,12 +58,12 @@ public sealed partial class JiraDataService(
         ArgumentNullException.ThrowIfNull(source);
 
         var scopes = new List<string>(2);
-        if (Jql.ValidateScope(Options.JqlScope, "Jira:JqlScope") is { } deploymentScope)
+        if (AtlassianJql.ValidateScope(Options.JqlScope, "Jira:JqlScope") is { } deploymentScope)
         {
             scopes.Add(deploymentScope);
         }
 
-        if (Jql.ValidateScope(instanceScope, "the integration instance") is { } ownScope)
+        if (AtlassianJql.ValidateScope(instanceScope, "the integration instance") is { } ownScope)
         {
             scopes.Add(ownScope);
         }
@@ -154,26 +155,26 @@ public sealed partial class JiraDataService(
 
             foreach (var field in response.Root.ValueKind == JsonValueKind.Array ? response.Root.EnumerateArray().ToList() : [])
             {
-                if (JiraJson.String(field, "id") is not { } id)
+                if (AtlassianJson.String(field, "id") is not { } id)
                 {
                     continue;
                 }
 
-                var schema = JiraJson.Object(field, "schema");
+                var schema = AtlassianJson.Object(field, "schema");
                 fields.Add(new JiraFieldInfo(
                     id,
-                    JiraJson.String(field, "key"),
-                    JiraJson.String(field, "name"),
-                    JiraJson.Boolean(field, "custom") ?? false,
-                    JiraJson.String(schema, "type"),
-                    JiraJson.String(schema, "items"),
-                    JiraJson.String(schema, "custom"),
-                    JiraJson.String(schema, "customId"),
-                    JiraJson.String(schema, "system"),
-                    JiraJson.Boolean(field, "searchable"),
-                    JiraJson.Boolean(field, "navigable"),
-                    JiraJson.Boolean(field, "orderable"),
-                    [.. JiraJson.Array(field, "clauseNames").Select(JiraJson.Text).OfType<string>()]));
+                    AtlassianJson.String(field, "key"),
+                    AtlassianJson.String(field, "name"),
+                    AtlassianJson.Boolean(field, "custom") ?? false,
+                    AtlassianJson.String(schema, "type"),
+                    AtlassianJson.String(schema, "items"),
+                    AtlassianJson.String(schema, "custom"),
+                    AtlassianJson.String(schema, "customId"),
+                    AtlassianJson.String(schema, "system"),
+                    AtlassianJson.Boolean(field, "searchable"),
+                    AtlassianJson.Boolean(field, "navigable"),
+                    AtlassianJson.Boolean(field, "orderable"),
+                    [.. AtlassianJson.Array(field, "clauseNames").Select(AtlassianJson.Text).OfType<string>()]));
             }
 
             return new FieldCatalog(fields, response.FetchedAt);
@@ -229,13 +230,13 @@ public sealed partial class JiraDataService(
             case "number":
                 return element.ValueKind == JsonValueKind.Number && element.TryGetDecimal(out var number) ? number : null;
             case "date":
-                return JiraJson.ParseDate(JiraJson.Text(element));
+                return AtlassianJson.ParseDate(AtlassianJson.Text(element));
             case "datetime":
-                return JiraJson.ParseTimestamp(JiraJson.Text(element));
+                return AtlassianJson.ParseTimestamp(AtlassianJson.Text(element));
         }
 
         return element.ValueKind == JsonValueKind.Array
-            ? JiraJson.Join(element.EnumerateArray().Select(ReadableText))
+            ? AtlassianJson.Join(element.EnumerateArray().Select(ReadableText))
             : ReadableText(element);
     }
 
@@ -248,33 +249,33 @@ public sealed partial class JiraDataService(
         switch (element.ValueKind)
         {
             case JsonValueKind.Object:
-                if (string.Equals(JiraJson.String(element, "type"), "doc", StringComparison.Ordinal))
+                if (string.Equals(AtlassianJson.String(element, "type"), "doc", StringComparison.Ordinal))
                 {
                     return AdfText.ToText(element);
                 }
 
-                if (JiraJson.String(element, "accountId") is { } accountId)
+                if (AtlassianJson.String(element, "accountId") is { } accountId)
                 {
                     return accountId;
                 }
 
-                if (JiraJson.String(element, "value") is { } optionValue)
+                if (AtlassianJson.String(element, "value") is { } optionValue)
                 {
-                    return JiraJson.Object(element, "child") is { } child && JiraJson.String(child, "value") is { } childValue
+                    return AtlassianJson.Object(element, "child") is { } child && AtlassianJson.String(child, "value") is { } childValue
                         ? $"{optionValue} / {childValue}"
                         : optionValue;
                 }
 
-                return JiraJson.String(element, "name")
-                    ?? JiraJson.String(element, "displayName")
-                    ?? JiraJson.String(element, "key")
-                    ?? JiraJson.String(element, "id");
+                return AtlassianJson.String(element, "name")
+                    ?? AtlassianJson.String(element, "displayName")
+                    ?? AtlassianJson.String(element, "key")
+                    ?? AtlassianJson.String(element, "id");
 
             case JsonValueKind.Array:
-                return JiraJson.Join(element.EnumerateArray().Select(ReadableText));
+                return AtlassianJson.Join(element.EnumerateArray().Select(ReadableText));
 
             default:
-                return JiraJson.Text(element);
+                return AtlassianJson.Text(element);
         }
     }
 
@@ -322,7 +323,7 @@ public sealed partial class JiraDataService(
     {
         if (count > Options.MaxFanout)
         {
-            throw new JiraRequestException(
+            throw new AtlassianRequestException(
                 $"This read would make one call for each of {count} {what} (Jira:MaxFanout is {Options.MaxFanout}). Narrow the filter.");
         }
     }

@@ -1,0 +1,109 @@
+# Catalog manifest of the Jira Service Management integration.
+# Reference: docs/manifest-reference.md
+id: intera.jira-service-management
+name: Jira Service Management
+version: '1.0.0'
+runtime_id: intera-jira-service-management-integration
+developer:
+  id: intera
+compatibility:
+  intera_min: '0.5.177'
+  integration_contract: 2
+categories: [customer-support]
+roles: [telecom, logistics, manufacturing, financial, marketplaces, b2b]
+capabilities:
+  datasources: true
+license: Apache-2.0
+provides: [css@1.0.0]
+deployment:
+  type: docker
+  image: ghcr.io/intera-ltd/intera/jira-service-management@sha256:0000000000000000000000000000000000000000000000000000000000000000
+  port: 8080
+  health_path: /health
+  data_path: /app/App_Data
+  env:
+    ASPNETCORE_HTTP_PORTS: '8080'
+  settings:
+    - name: site_url
+      label: Jira Cloud Site URL
+      description: Jira site URL (e.g. https://acme.atlassian.net). Required for Basic API Token auth; optional default site URL or Cloud ID for OAuth 2.0
+      kind: string
+      required: false
+      env: JSM__SITEURL
+    - name: email
+      label: Atlassian Account Email (Basic Auth)
+      description: Account email paired with API Token when connecting via Basic authentication instead of OAuth 2.0
+      kind: string
+      required: false
+      env: JSM__EMAIL
+    - name: api_token
+      label: Atlassian API Token (Basic Auth)
+      description: API token paired with Email and Jira Cloud Site URL for Basic authentication
+      kind: secret
+      required: false
+      env: JSM__APITOKEN
+    - name: client_id
+      label: Atlassian OAuth 2.0 (3LO) Client ID
+      description: Client ID when connecting via Atlassian OAuth 2.0 (3LO) instead of Basic authentication
+      kind: string
+      required: false
+      env: JSM__CLIENTID
+    - name: client_secret
+      label: Atlassian OAuth 2.0 (3LO) Client Secret
+      description: Client Secret when connecting via Atlassian OAuth 2.0 (3LO)
+      kind: secret
+      required: false
+      env: JSM__CLIENTSECRET
+    - name: redirect_uri
+      label: OAuth Callback URL override
+      description: Leave empty to relay OAuth redirects automatically through INTERA Core's webhook address
+      kind: string
+      required: false
+      env: JSM__REDIRECTURI
+    - name: service_desk_ids
+      label: Service Desk IDs or Project Keys
+      description: Optional comma-separated Service Desk IDs or project keys (e.g. SUP, ITSM) restricting all reads
+      kind: string
+      required: false
+      env: JSM__SERVICEDESKIDS
+    - name: jql_scope
+      label: Deployment JQL Scope
+      description: Optional JQL restriction ANDed onto every ticket query
+      kind: string
+      required: false
+      env: JSM__JQLSCOPE
+    - name: group_field
+      label: Responsible Support Group Custom Field
+      description: Optional Jira custom field ID or name mapped to tickets.group_id (left null when omitted)
+      kind: string
+      required: false
+      env: JSM__GROUPFIELD
+    - name: external_reference_field
+      label: Ticket External Reference Custom Field
+      description: Optional Jira custom field ID or name mapped to tickets.external_reference
+      kind: string
+      required: false
+      env: JSM__EXTERNALREFERENCEFIELD
+    - name: customer_external_reference_field
+      label: Organization External Reference Detail Field
+      description: Optional JSM organization detail field name mapped to organizations.external_reference
+      kind: string
+      required: false
+      env: JSM__CUSTOMEREXTERNALREFERENCEFIELD
+    - name: ticket_custom_fields
+      label: Ticket Custom Fields
+      description: Comma-separated custom field IDs or names (or * for all) exposed on jsm_tickets
+      kind: string
+      required: false
+      env: JSM__TICKETCUSTOMFIELDS
+    - name: closed_statuses
+      label: Closed Status Names
+      description: Comma-separated Jira status names normalized to css_status = closed
+      kind: string
+      default: 'Closed, Canceled, Cancelled, Declined'
+      env: JSM__CLOSEDSTATUSES
+    - name: scopes
+      label: OAuth Scopes override
+      kind: string
+      required: false
+      env: JSM__SCOPES

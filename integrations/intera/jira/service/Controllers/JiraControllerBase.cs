@@ -1,8 +1,8 @@
 using Intera.Common.Controllers;
+using Intera.Common.Infrastructure.Atlassian;
 using Intera.Common.Infrastructure.OAuth;
 using Intera.Common.Infrastructure.Query;
 using Intera.Common.Models.Query;
-using Intera.Jira.Api.Infrastructure;
 using Microsoft.AspNetCore.Mvc;
 using System.Globalization;
 
@@ -78,16 +78,16 @@ public abstract class JiraControllerBase : ApiControllerBase
 
         switch (exception)
         {
-            case JiraAuthorizationException:
+            case AtlassianAuthorizationException:
                 return controller.Unauthorized(ApiResponse<object?>.Fail(exception.Message));
 
-            case JiraRequestException or ArgumentException:
+            case AtlassianRequestException or ArgumentException:
                 return controller.BadRequest(ApiResponse<object?>.Fail(exception.Message));
 
             case OAuthRedirectUriConflictException:
                 return controller.Conflict(ApiResponse<object?>.Fail(exception.Message));
 
-            case JiraRateLimitException rateLimit:
+            case AtlassianRateLimitException rateLimit:
                 if (rateLimit.RetryAfter is { } wait)
                 {
                     controller.Response.Headers.RetryAfter = Math.Ceiling(wait.TotalSeconds).ToString(CultureInfo.InvariantCulture);
@@ -95,7 +95,7 @@ public abstract class JiraControllerBase : ApiControllerBase
 
                 return controller.StatusCode(StatusCodes.Status429TooManyRequests, ApiResponse<object?>.Fail(exception.Message));
 
-            case JiraUpstreamException:
+            case AtlassianUpstreamException:
                 return controller.StatusCode(StatusCodes.Status502BadGateway, ApiResponse<object?>.Fail(exception.Message));
 
             // Jira did not answer at all. Without this the global filter answers a bare 500 that names nothing — and

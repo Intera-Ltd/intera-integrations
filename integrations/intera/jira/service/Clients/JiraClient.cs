@@ -1,5 +1,7 @@
 using Intera.Common.Infrastructure.Http;
-using Intera.Jira.Api.Infrastructure;
+using Intera.Common.Infrastructure.Atlassian;
+using Intera.Common.Infrastructure.Caching;
+using Intera.Common.Infrastructure.Query;
 using Intera.Jira.Api.Options;
 using Intera.Jira.Api.Services;
 using Microsoft.Extensions.Options;
@@ -24,7 +26,7 @@ public sealed record JiraCollection(IReadOnlyList<JsonElement> Items, DateTime F
 
 /// <summary>
 /// Reads one Jira Cloud site through the Atlassian API gateway: bearer token on every call, Jira's rate limiting
-/// respected, answers cached briefly (<see cref="JiraResponseCache"/>).
+/// respected, answers cached briefly (<see cref="CoalescingResponseCache"/>).
 /// </summary>
 /// <remarks>
 /// <para>
@@ -45,8 +47,8 @@ public sealed record JiraCollection(IReadOnlyList<JsonElement> Items, DateTime F
 /// </remarks>
 public sealed class JiraClient(
     IOptionsMonitor<JiraOptions> options,
-    JiraTokenService tokens,
-    JiraResponseCache cache,
+    AtlassianTokenService<JiraOptions> tokens,
+    CoalescingResponseCache cache,
     IHttpClientFactory httpClientFactory,
     ILogger<JiraClient> logger)
 {
@@ -72,9 +74,9 @@ public sealed class JiraClient(
                 var resources = response.Root.ValueKind == JsonValueKind.Array ? response.Root.EnumerateArray().ToList() : [];
                 foreach (var resource in resources)
                 {
-                    var id = JiraJson.String(resource, "id");
-                    var url = JiraJson.String(resource, "url");
-                    var scopes = JiraJson.Array(resource, "scopes").Select(JiraJson.Text).OfType<string>().ToList();
+                    var id = AtlassianJson.String(resource, "id");
+                    var url = AtlassianJson.String(resource, "url");
+                    var scopes = AtlassianJson.Array(resource, "scopes").Select(AtlassianJson.Text).OfType<string>().ToList();
 
                     // One resource per product the grant covers; only those carrying a Jira scope are Jira sites.
                     if (id is null || url is null || !scopes.Any(static scope => scope.Contains("jira", StringComparison.OrdinalIgnoreCase))
@@ -83,7 +85,7 @@ public sealed class JiraClient(
                         continue;
                     }
 
-                    sites.Add(new JiraSite(id, url.TrimEnd('/'), JiraJson.String(resource, "name"), scopes));
+                    sites.Add(new JiraSite(id, url.TrimEnd('/'), AtlassianJson.String(resource, "name"), scopes));
                 }
 
                 return sites;
@@ -104,7 +106,7 @@ public sealed class JiraClient(
 
         if (sites.Count == 0)
         {
-            throw new JiraAuthorizationException(
+            throw new AtlassianAuthorizationException(
                 "The Atlassian grant covers no Jira site. Authorise again (GET /oauth/authorize-url) and choose the Jira site on the consent page.");
         }
 
@@ -115,13 +117,13 @@ public sealed class JiraClient(
                        string.Equals(site.Id, normalised, StringComparison.OrdinalIgnoreCase)
                        || string.Equals(site.Url, normalised, StringComparison.OrdinalIgnoreCase)
                        || string.Equals(HostOf(site.Url), HostOf(normalised), StringComparison.OrdinalIgnoreCase))
-                ?? throw new JiraRequestException(
+                ?? throw new AtlassianRequestException(
                     $"Jira site '{wanted}' is not covered by this deployment's Atlassian grant. Covered: {Describe(sites)}.");
         }
 
         if (sites.Count > 1)
         {
-            throw new JiraRequestException(
+            throw new AtlassianRequestException(
                 $"This deployment's Atlassian grant covers several Jira sites; name one in the integration instance (site URL) or in Jira:SiteUrl. Covered: {Describe(sites)}.");
         }
 
@@ -231,15 +233,15 @@ public sealed class JiraClient(
                 .ConfigureAwait(false);
             fetchedAt ??= response.FetchedAt;
 
-            items.AddRange(JiraJson.Array(response.Root, "issues"));
+            items.AddRange(AtlassianJson.Array(response.Root, "issues"));
             if (items.Count > Options.MaxIssuesPerRead)
             {
-                throw new JiraRequestException(
+                throw new AtlassianRequestException(
                     $"This read would return more than {Options.MaxIssuesPerRead} issues (Jira:MaxIssuesPerRead). Narrow it — a date range, a project or the instance's JQL scope.");
             }
 
-            nextPageToken = JiraJson.String(response.Root, "nextPageToken");
-            if (JiraJson.Boolean(response.Root, "isLast") == true)
+            nextPageToken = AtlassianJson.String(response.Root, "nextPageToken");
+            if (AtlassianJson.Boolean(response.Root, "isLast") == true)
             {
                 nextPageToken = null;
             }
@@ -273,18 +275,18 @@ public sealed class JiraClient(
 
             var page = itemsProperty is null
                 ? response.Root.ValueKind == JsonValueKind.Array ? [.. response.Root.EnumerateArray()] : new List<JsonElement>()
-                : JiraJson.Array(response.Root, itemsProperty).ToList();
+                : AtlassianJson.Array(response.Root, itemsProperty).ToList();
             items.AddRange(page);
             startAt += page.Count;
 
             if (items.Count > Options.MaxRecordsPerList)
             {
-                throw new JiraRequestException(
+                throw new AtlassianRequestException(
                     $"Reading {path} would return more than {Options.MaxRecordsPerList} records (Jira:MaxRecordsPerList).");
             }
 
-            var isLast = itemsProperty is null ? null : JiraJson.Boolean(response.Root, "isLast");
-            var total = itemsProperty is null ? null : JiraJson.Long(response.Root, "total");
+            var isLast = itemsProperty is null ? null : AtlassianJson.Boolean(response.Root, "isLast");
+            var total = itemsProperty is null ? null : AtlassianJson.Long(response.Root, "total");
 
             var last = isLast is { } flag ? flag
                 : total is { } count ? startAt >= count
@@ -323,7 +325,7 @@ public sealed class JiraClient(
                 HttpResponseMessage sent;
                 try
                 {
-                    sent = await httpClientFactory.CreateClient(JiraTokenService.HttpClientName)
+                    sent = await httpClientFactory.CreateClient(JiraOptions.ClientName)
                         .SendAsync(request, HttpCompletionOption.ResponseContentRead, cancellationToken).ConfigureAwait(false);
                 }
                 catch (HttpRequestException exception) when (!connectionRetried && !cancellationToken.IsCancellationRequested)
@@ -369,7 +371,7 @@ public sealed class JiraClient(
 
                     if (response.StatusCode == HttpStatusCode.TooManyRequests)
                     {
-                        throw new JiraRateLimitException(
+                        throw new AtlassianRateLimitException(
                             $"Jira's rate limit ({reason ?? "unspecified"}) is exceeded; retry in {wait.TotalSeconds:0} s.",
                             wait);
                     }
@@ -420,7 +422,7 @@ public sealed class JiraClient(
         }
         catch (JsonException exception)
         {
-            throw new JiraUpstreamException($"Jira answered {new Uri(url).AbsolutePath} with something that is not JSON: {exception.Message}");
+            throw new AtlassianUpstreamException($"Jira answered {new Uri(url).AbsolutePath} with something that is not JSON: {exception.Message}");
         }
     }
 
@@ -431,12 +433,12 @@ public sealed class JiraClient(
 
         return status switch
         {
-            HttpStatusCode.Unauthorized => new JiraAuthorizationException(
+            HttpStatusCode.Unauthorized => new AtlassianAuthorizationException(
                 $"Jira refused this deployment's grant for {path} even after a refresh ({detail}). The grant may lack a scope this endpoint needs (Jira:Scopes) — authorise again: GET /oauth/authorize-url."),
-            HttpStatusCode.Forbidden => new JiraAuthorizationException(
+            HttpStatusCode.Forbidden => new AtlassianAuthorizationException(
                 $"Jira refused {path} ({detail}). The user who authorised this deployment lacks the Jira permission it needs, or the grant lacks the scope."),
-            HttpStatusCode.BadRequest or HttpStatusCode.NotFound => new JiraRequestException($"Jira refused {path}: {detail}"),
-            _ => new JiraUpstreamException($"Jira answered {(int)status} for {path}: {detail}")
+            HttpStatusCode.BadRequest or HttpStatusCode.NotFound => new AtlassianRequestException($"Jira refused {path}: {detail}"),
+            _ => new AtlassianUpstreamException($"Jira answered {(int)status} for {path}: {detail}")
         };
     }
 
@@ -457,16 +459,16 @@ public sealed class JiraClient(
             var root = document.RootElement;
             var parts = new List<string>();
 
-            parts.AddRange(JiraJson.Array(root, "errorMessages").Select(JiraJson.Text).OfType<string>());
+            parts.AddRange(AtlassianJson.Array(root, "errorMessages").Select(AtlassianJson.Text).OfType<string>());
 
-            if (JiraJson.Object(root, "errors") is { } errors)
+            if (AtlassianJson.Object(root, "errors") is { } errors)
             {
                 parts.AddRange(errors.EnumerateObject()
-                    .Select(static error => JiraJson.Text(error.Value) is { } message ? $"{error.Name}: {message}" : null)
+                    .Select(static error => AtlassianJson.Text(error.Value) is { } message ? $"{error.Name}: {message}" : null)
                     .OfType<string>());
             }
 
-            if (JiraJson.String(root, "message") is { } message)
+            if (AtlassianJson.String(root, "message") is { } message)
             {
                 parts.Add(message);
             }

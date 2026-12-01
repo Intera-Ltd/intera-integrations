@@ -1,10 +1,9 @@
 using Intera.Common.Authentication;
+using Intera.Common.Infrastructure.Atlassian;
 using Intera.Common.Infrastructure.OAuth;
 using Intera.Eurobank.Api.Infrastructure;
 using Intera.Eurobank.Api.Options;
-using Intera.Jira.Api.Infrastructure;
 using Intera.Jira.Api.Options;
-using Intera.Jira.Api.Services;
 using Intera.Revolut.Api.Infrastructure;
 using Intera.Revolut.Api.Options;
 using Intera.Revolut.Api.Services;
@@ -213,7 +212,7 @@ public sealed class OAuthTokenServicesTests
                 ct);
 
             var factory = new StubHttpClientFactory(() => new HttpClient(handler, disposeHandler: false));
-            var service = new JiraTokenService(monitor, tokenStore, redirectStore, factory, NullLogger<JiraTokenService>.Instance);
+            var service = new AtlassianTokenService<JiraOptions>(monitor, tokenStore, redirectStore, factory, NullLogger<AtlassianTokenService<JiraOptions>>.Instance);
 
             var tokens = await Task.WhenAll(
                 Enumerable.Range(0, 6).Select(_ => service.GetAccessTokenAsync(ct)));
@@ -221,7 +220,7 @@ public sealed class OAuthTokenServicesTests
             Assert.Equal(1, refreshCalls);
             Assert.All(tokens, t => Assert.Equal("jira-fresh", t));
 
-            await Assert.ThrowsAsync<JiraRequestException>(
+            await Assert.ThrowsAsync<AtlassianRequestException>(
                 () => service.ExchangeAuthorizationCodeAsync("code", "forged-state", ct));
         }
         finally

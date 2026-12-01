@@ -6,7 +6,7 @@ Connects INTERA to Jira Cloud via Atlassian OAuth 2.0 (3LO, relayed automaticall
 | --- | --- |
 | Catalog id | `intera.jira` |
 | Runtime id | `intera-jira-integration` |
-| Version | 3.4.0 |
+| Version | 3.4.1 |
 | INTERA Core | `>=0.5.94` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |

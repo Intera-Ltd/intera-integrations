@@ -1,4 +1,4 @@
-using Intera.Jira.Api.Infrastructure;
+using Intera.Common.Infrastructure.Atlassian;
 using Xunit;
 
 namespace Intera.Integrations.Tests;
@@ -14,7 +14,7 @@ public sealed class JqlTests
     [InlineData("summary ~ 'unclosed single quote")]
     public void ValidateScope_RejectsOrderByInjectionAndUnbalancedDelimiters(string scope)
     {
-        Assert.Throws<JiraRequestException>(() => Jql.ValidateScope(scope, "X-Jira-Jql-Scope"));
+        Assert.Throws<AtlassianRequestException>(() => AtlassianJql.ValidateScope(scope, "X-Jira-Jql-Scope"));
     }
 
     [Theory]
@@ -23,15 +23,15 @@ public sealed class JqlTests
     [InlineData("summary ~ \"order by should stay literal inside quotes\" AND project = \"A)B\"")]
     public void ValidateScope_AcceptsValidBalancedScopes(string scope)
     {
-        var validated = Jql.ValidateScope(scope, "Jira:JqlScope");
+        var validated = AtlassianJql.ValidateScope(scope, "Jira:JqlScope");
         Assert.Equal(scope, validated);
     }
 
     [Fact]
     public void Build_WrapsValidatedScopesInParenthesesAndJoinsWithAnd()
     {
-        var scope = Jql.ValidateScope("project = DEV OR project = OPS", "Jira:JqlScope")!;
-        var jql = Jql.Build(new JqlIssueQuery(
+        var scope = AtlassianJql.ValidateScope("project = DEV OR project = OPS", "Jira:JqlScope")!;
+        var jql = AtlassianJql.Build(new JqlIssueQuery(
             Scopes: [scope],
             Projects: ["DEV"],
             IssueKeys: ["DEV-42"],

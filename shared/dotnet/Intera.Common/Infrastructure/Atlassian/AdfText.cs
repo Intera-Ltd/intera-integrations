@@ -2,25 +2,11 @@ using System.Globalization;
 using System.Text;
 using System.Text.Json;
 
-namespace Intera.Jira.Api.Infrastructure;
+namespace Intera.Common.Infrastructure.Atlassian;
 
 /// <summary>
-/// Flattens an Atlassian Document Format value — what REST API v3 answers for an issue's description and
-/// environment, a comment's body, a worklog's comment and a rich-text custom field — into plain text.
+/// Flattens Atlassian Document Format (ADF) values into plain readable text.
 /// </summary>
-/// <remarks>
-/// <para>
-/// A dashboard has no use for the document tree, only for its words. Blocks (paragraphs, headings, list items,
-/// table rows, code blocks) become lines; a bullet list item starts with <c>- </c>, an ordered one with its number,
-/// table cells are joined with <c> | </c>; inline nodes keep what a reader sees — a mention its <c>@name</c>, an
-/// emoji its character or short name, a link card its URL, a date its <c>yyyy-MM-dd</c>, a status lozenge its
-/// label. Media (attachments, images) leave nothing: there is no text to keep.
-/// </para>
-/// <para>
-/// A value that is already a string (a v2-style field, or a plain-text custom field) is returned as it is; any
-/// other shape that is not a document gives null rather than its JSON, which would read as content.
-/// </para>
-/// </remarks>
 public static class AdfText
 {
     private static readonly HashSet<string> BlockTypes = new(StringComparer.Ordinal)
@@ -31,7 +17,6 @@ public static class AdfText
         "embedCard", "bodiedExtension", "extension", "doc"
     };
 
-    /// <summary>The text of <paramref name="value"/>, or null when there is none.</summary>
     public static string? ToText(JsonElement? value)
     {
         if (value is not { } element)
@@ -63,7 +48,7 @@ public static class AdfText
                 return RenderInline(node);
 
             case "taskItem":
-                var done = string.Equals(JiraJson.String(JiraJson.Object(node, "attrs"), "state"), "DONE", StringComparison.OrdinalIgnoreCase);
+                var done = string.Equals(AtlassianJson.String(AtlassianJson.Object(node, "attrs"), "state"), "DONE", StringComparison.OrdinalIgnoreCase);
                 return (done ? "[x] " : "[ ] ") + RenderInline(node);
 
             case "rule":
@@ -73,7 +58,7 @@ public static class AdfText
                 return string.Join("\n", Children(node).Select(item => Prefix("- ", RenderBlock(item))));
 
             case "orderedList":
-                var start = JiraJson.Long(JiraJson.Object(node, "attrs"), "order") ?? 1;
+                var start = AtlassianJson.Long(AtlassianJson.Object(node, "attrs"), "order") ?? 1;
                 return string.Join("\n", Children(node).Select((item, index) =>
                     Prefix($"{(start + index).ToString(CultureInfo.InvariantCulture)}. ", RenderBlock(item))));
 
@@ -84,7 +69,7 @@ public static class AdfText
                 return string.Join(" | ", Children(node).Select(cell => RenderBlock(cell).Replace('\n', ' ').Trim()));
 
             case "blockCard" or "embedCard":
-                return JiraJson.String(JiraJson.Object(node, "attrs"), "url") ?? string.Empty;
+                return AtlassianJson.String(AtlassianJson.Object(node, "attrs"), "url") ?? string.Empty;
 
             case "media" or "mediaSingle" or "mediaGroup" or "mediaInline":
                 return string.Empty;
@@ -96,8 +81,6 @@ public static class AdfText
                     return RenderInlineNode(node);
                 }
 
-                // A container of blocks (doc, list item, panel, expand, cell, …) puts each on its own line; an unknown
-                // node holding inline content is read like a paragraph.
                 return children.Any(static child => BlockTypes.Contains(NodeType(child) ?? string.Empty))
                     ? string.Join("\n", children.Select(RenderBlock).Where(static text => text.Length > 0))
                     : RenderInline(node);
@@ -117,31 +100,30 @@ public static class AdfText
 
     private static string RenderInlineNode(JsonElement node)
     {
-        var attrs = JiraJson.Object(node, "attrs");
+        var attrs = AtlassianJson.Object(node, "attrs");
 
         return NodeType(node) switch
         {
-            "text" => JiraJson.String(node, "text") ?? string.Empty,
+            "text" => AtlassianJson.String(node, "text") ?? string.Empty,
             "hardBreak" => "\n",
-            "mention" => JiraJson.String(attrs, "text") ?? string.Empty,
-            "emoji" => JiraJson.String(attrs, "text") ?? JiraJson.String(attrs, "shortName") ?? string.Empty,
-            "inlineCard" => JiraJson.String(attrs, "url") ?? string.Empty,
-            "status" => JiraJson.String(attrs, "text") ?? string.Empty,
-            "date" => JiraJson.Long(attrs, "timestamp") is { } ms
+            "mention" => AtlassianJson.String(attrs, "text") ?? string.Empty,
+            "emoji" => AtlassianJson.String(attrs, "text") ?? AtlassianJson.String(attrs, "shortName") ?? string.Empty,
+            "inlineCard" => AtlassianJson.String(attrs, "url") ?? string.Empty,
+            "status" => AtlassianJson.String(attrs, "text") ?? string.Empty,
+            "date" => AtlassianJson.Long(attrs, "timestamp") is { } ms
                 ? DateTimeOffset.FromUnixTimeMilliseconds(ms).UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
-                : JiraJson.String(attrs, "timestamp") is { } raw && long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
+                : AtlassianJson.String(attrs, "timestamp") is { } raw && long.TryParse(raw, NumberStyles.Integer, CultureInfo.InvariantCulture, out var parsed)
                     ? DateTimeOffset.FromUnixTimeMilliseconds(parsed).UtcDateTime.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture)
                     : string.Empty,
-            _ => Children(node).Any() ? RenderInline(node) : JiraJson.String(node, "text") ?? string.Empty
+            _ => Children(node).Any() ? RenderInline(node) : AtlassianJson.String(node, "text") ?? string.Empty
         };
     }
 
     private static IEnumerable<JsonElement> Children(JsonElement node) =>
-        JiraJson.Array(node, "content").Where(static child => child.ValueKind == JsonValueKind.Object);
+        AtlassianJson.Array(node, "content").Where(static child => child.ValueKind == JsonValueKind.Object);
 
-    private static string? NodeType(JsonElement node) => JiraJson.String(node, "type");
+    private static string? NodeType(JsonElement node) => AtlassianJson.String(node, "type");
 
-    /// <summary>Puts <paramref name="prefix"/> before the first line and indents the rest under it.</summary>
     private static string Prefix(string prefix, string text)
     {
         var indent = new string(' ', prefix.Length);
@@ -149,7 +131,6 @@ public static class AdfText
         return prefix + string.Join("\n", lines.Select((line, index) => index == 0 ? line : indent + line));
     }
 
-    /// <summary>Trims every line's end and the whole, and allows at most one empty line in a row.</summary>
     private static string Normalise(string text)
     {
         var lines = text.Replace("\r", string.Empty, StringComparison.Ordinal).Split('\n').Select(static line => line.TrimEnd());

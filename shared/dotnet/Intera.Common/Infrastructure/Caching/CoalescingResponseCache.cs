@@ -1,25 +1,13 @@
 using System.Collections.Concurrent;
 
-namespace Intera.Jira.Api.Infrastructure;
+namespace Intera.Common.Infrastructure.Caching;
 
 /// <summary>
-/// Reuses Jira's answers for a short while, and lets concurrent requests for the same read share one call.
+/// Reuses upstream answers for a short TTL and coalesces concurrent requests for the same key into a single call.
 /// </summary>
-/// <remarks>
-/// <para>
-/// Jira meters every call against a points quota per site, and one dashboard asks for the same source several
-/// times at once — the rows, a page, its total — while the issue sources (issues, labels, sprints, links) share one search.
-/// Keys carry the site and the full request, so nothing crosses sites or filters.
-/// </para>
-/// <para>
-/// The shared call is not cancelled by the first caller's token: others may be waiting on it. Each caller stops
-/// waiting on its own cancellation, and the call itself is bounded by the HTTP timeout. A failed call is dropped at
-/// once, so a refusal is not served from cache.
-/// </para>
-/// </remarks>
-public sealed class JiraResponseCache
+public sealed class CoalescingResponseCache
 {
-    private static readonly TimeSpan PurgeInterval = TimeSpan.FromMinutes(1);
+    private static readonly TimeSpan PurgeInterval = TimeSpan.FromMinutes(2);
 
     private readonly ConcurrentDictionary<string, Entry> entries = new(StringComparer.Ordinal);
     private long lastPurgeTicks = DateTimeOffset.UtcNow.UtcTicks;
@@ -41,9 +29,6 @@ public sealed class JiraResponseCache
         PurgeExpired();
 
         var now = DateTimeOffset.UtcNow;
-
-        // Lazy: AddOrUpdate may run its factories more than once under contention, and only the entry that won may
-        // start a call to Jira.
         var candidate = new Entry(new Lazy<Task<object>>(() => StartLoad(load)), now + lifetime);
         var entry = entries.AddOrUpdate(
             key,
@@ -64,7 +49,6 @@ public sealed class JiraResponseCache
         }
     }
 
-    /// <summary>Drops everything — after a new grant, whose sites may differ.</summary>
     public void Clear() => entries.Clear();
 
     private static Task<object> StartLoad<T>(Func<CancellationToken, Task<T>> load)

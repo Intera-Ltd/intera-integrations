@@ -1,6 +1,6 @@
+using Intera.Common.Infrastructure.Atlassian;
 using Intera.Common.Infrastructure.Http;
 using Intera.Common.Infrastructure.OAuth;
-using Intera.Jira.Api.Infrastructure;
 using Microsoft.Extensions.Options;
 
 namespace Intera.Jira.Api.Options;
@@ -58,9 +58,9 @@ public sealed class JiraOptionsValidator : IValidateOptions<JiraOptions>
         {
             try
             {
-                Jql.ValidateScope(options.JqlScope, "Jira:JqlScope");
+                AtlassianJql.ValidateScope(options.JqlScope, "Jira:JqlScope");
             }
-            catch (JiraRequestException exception)
+            catch (AtlassianRequestException exception)
             {
                 failures.Add(exception.Message);
             }

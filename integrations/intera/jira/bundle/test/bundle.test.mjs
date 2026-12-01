@@ -43,7 +43,7 @@ const issues = () => bundle.dataSources.find((s) => s.id === 'jira_issues');
 describe('jira bundle contract', () => {
   it('exports manifest, dataSources, getDataSources, provisionInstance, testConnection, and webhook hooks', () => {
     assert.equal(bundle.manifest.id, 'intera-jira-integration');
-    assert.equal(bundle.manifest.version, '3.4.0');
+    assert.equal(bundle.manifest.version, '3.4.1');
     assert.equal(bundle.manifest.requires.core, '>=0.5.94');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.capabilities, ['datasource', 'webhook']);

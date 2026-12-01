@@ -1,7 +1,6 @@
 using Intera.Common.Infrastructure.Http;
 using Intera.Common.Infrastructure.OAuth;
-using Intera.Jira.Api.Infrastructure;
-using Intera.Jira.Api.Options;
+using Microsoft.Extensions.Logging;
 using Microsoft.Extensions.Options;
 using System.Collections.Concurrent;
 using System.Net;
@@ -11,9 +10,25 @@ using System.Security.Cryptography;
 using System.Text.Json;
 using System.Text.Json.Serialization;
 
-namespace Intera.Jira.Api.Services;
+namespace Intera.Common.Infrastructure.Atlassian;
 
-public sealed record JiraOAuthStatus(
+/// <summary>Common Atlassian OAuth 2.0 (3LO) options contract shared by Jira and Jira Service Management.</summary>
+public interface IAtlassianOAuthOptions
+{
+    string SectionPrefix { get; }
+    string AuthorizeUrl { get; }
+    string TokenUrl { get; }
+    string ClientId { get; }
+    string ClientSecret { get; }
+    string RedirectUri { get; }
+    string Scopes { get; }
+    string ProviderName { get; }
+    int AccessTokenRefreshSkewSeconds { get; }
+    int RefreshTokenKeepAliveDays { get; }
+    string HttpClientName { get; }
+}
+
+public sealed record AtlassianOAuthStatus(
     bool Configured,
     bool HasAccessToken,
     bool HasRefreshToken,
@@ -21,65 +36,40 @@ public sealed record JiraOAuthStatus(
     DateTimeOffset? UpdatedAt,
     string? Scope,
     string RedirectUri,
-    string? RedirectUriSource);
+    string? RedirectUriSource,
+    [property: JsonIgnore(Condition = JsonIgnoreCondition.WhenWritingNull)] string? AuthMode = null);
 
 /// <summary>
-/// The deployment's one Atlassian grant: the OAuth 2.0 (3LO) authorization-code flow that creates it, and the
-/// refresh that keeps it. The same shape as <c>XeroTokenService</c>, which it was copied from.
+/// Manages an Atlassian OAuth 2.0 (3LO) authorization-code grant with single-use CSRF state,
+/// webhook redirect-URI registration, and gate-serialized rotating refresh tokens.
 /// </summary>
-/// <remarks>
-/// <para>
-/// <b>Atlassian rotates the refresh token on every use</b> (with <c>offline_access</c>): each refresh answers with a
-/// new one and the old one stops working after a 10-minute reuse interval. That is why the token lives in this
-/// service's own file (<c>Jira:OAuthTokenFilePath</c>) and not in the integration instance's configuration, and why
-/// refreshes are serialised behind one gate. A refresh token unused for 90 days expires — see
-/// <see cref="JiraTokenKeepAliveService"/>.
-/// </para>
-/// <para>
-/// <b>The authorization is started by an authenticated call</b> (<c>GET /oauth/authorize-url</c>), and the callback
-/// accepts only a <c>state</c> this service issued, once, within fifteen minutes — whoever completes the flow decides
-/// which Jira site, as which user, the deployment reads.
-/// </para>
-/// <para>
-/// <b>The redirect URL is INTERA's own webhook address by default</b>: the plugin registers it through
-/// <see cref="RegisterRedirectUriAsync"/> when its instance is saved, Atlassian redirects the browser to Core, and Core
-/// relays the callback to <c>/oauth/callback</c> here. Each issued state keeps the exact redirect URL its sign-in
-/// link was built with so the code exchange always sends the matching <c>redirect_uri</c>.
-/// </para>
-/// <para>
-/// Atlassian's token endpoint takes a JSON body carrying the client id and secret (not HTTP Basic, unlike Xero's).
-/// A Singleton, holding the refresh gate and the issued states; the HTTP client comes from the factory per call.
-/// </para>
-/// </remarks>
-public sealed class JiraTokenService(
-    IOptionsMonitor<JiraOptions> options,
+public sealed class AtlassianTokenService<TOptions>(
+    IOptionsMonitor<TOptions> options,
     IOAuthTokenStore tokenStore,
     IOAuthRedirectUriStore redirectUriStore,
     IHttpClientFactory httpClientFactory,
-    ILogger<JiraTokenService> logger)
+    ILogger<AtlassianTokenService<TOptions>> logger)
+    where TOptions : class, IAtlassianOAuthOptions
 {
-    public const string HttpClientName = "jira";
-
     private static readonly TimeSpan StateLifetime = TimeSpan.FromMinutes(15);
 
     private readonly SemaphoreSlim refreshGate = new(1, 1);
     private readonly ConcurrentDictionary<string, IssuedState> issuedStates = new(StringComparer.Ordinal);
     private int grantVersion;
 
-    private JiraOptions Options => options.CurrentValue;
+    private TOptions Options => options.CurrentValue;
 
-    /// <summary>Changes whenever a new grant is stored, so what was cached for the old one can be dropped.</summary>
     public int GrantVersion => Volatile.Read(ref grantVersion);
 
     public async Task<string> BuildAuthorizationUrlAsync(CancellationToken cancellationToken)
     {
         RequireClient();
-        var authorizeUri = HttpsUriValidator.RequireHttpsOrLoopback(Options.AuthorizeUrl, "Jira:AuthorizeUrl");
+        var authorizeUri = HttpsUriValidator.RequireHttpsOrLoopback(Options.AuthorizeUrl, $"{Options.SectionPrefix}:AuthorizeUrl");
 
         var redirectUri = (await GetRedirectUriAsync(cancellationToken).ConfigureAwait(false)).RedirectUri
             ?? throw new InvalidOperationException(
-                "There is no redirect URL yet. Save the Jira connection in INTERA so Core registers its callback address "
-                + "(or set Jira:RedirectUri for a deployment with its own public host).");
+                $"There is no redirect URL yet. Save the {Options.ProviderName} connection in INTERA so Core registers its callback address "
+                + $"(or set {Options.SectionPrefix}:RedirectUri for a deployment with its own public host).");
 
         var now = DateTimeOffset.UtcNow;
         foreach (var (issued, entry) in issuedStates)
@@ -128,16 +118,17 @@ public sealed class JiraTokenService(
             var configured = Options.RedirectUri.Trim();
             if (!string.Equals(configured, validated, StringComparison.Ordinal))
             {
+                var envVar = $"{Options.SectionPrefix.ToUpperInvariant()}__REDIRECTURI";
                 throw new OAuthRedirectUriConflictException(
                     $"This deployment configures its own redirect URL ({configured}), so INTERA's callback address ({validated}) is not used. "
-                    + "Clear JIRA__REDIRECTURI and redeploy to let INTERA relay the sign-in.");
+                    + $"Clear {envVar} and redeploy to let INTERA relay the sign-in.");
             }
 
             return new OAuthRedirectUriState(configured, OAuthRedirectUriState.ConfigurationSource);
         }
 
         await redirectUriStore.SaveAsync(validated, cancellationToken).ConfigureAwait(false);
-        logger.LogInformation("Jira redirect URL registered by INTERA: {RedirectUri}.", validated);
+        logger.LogInformation("{Provider} redirect URL registered by INTERA: {RedirectUri}.", Options.ProviderName, validated);
 
         return new OAuthRedirectUriState(validated, OAuthRedirectUriState.InteraSource);
     }
@@ -146,15 +137,15 @@ public sealed class JiraTokenService(
     {
         if (string.IsNullOrWhiteSpace(code))
         {
-            throw new JiraRequestException("The authorization code is missing.");
+            throw new AtlassianRequestException("The authorization code is missing.");
         }
 
         if (string.IsNullOrWhiteSpace(state)
             || !issuedStates.TryRemove(state, out var issued)
             || issued.ExpiresAt <= DateTimeOffset.UtcNow)
         {
-            throw new JiraRequestException(
-                "The authorization state is unknown or expired. Test connection on the Jira instance in INTERA (or call GET /oauth/authorize-url) — a link is valid once, for 15 minutes.");
+            throw new AtlassianRequestException(
+                $"The authorization state is unknown or expired. Test connection on the {Options.ProviderName} instance in INTERA (or call GET /oauth/authorize-url) — a link is valid once, for 15 minutes.");
         }
 
         RequireClient();
@@ -173,7 +164,7 @@ public sealed class JiraTokenService(
         await SaveAsync(response, previousRefreshToken: null, cancellationToken).ConfigureAwait(false);
         Interlocked.Increment(ref grantVersion);
 
-        logger.LogInformation("Atlassian grant stored (scopes: {Scope}).", response.Scope);
+        logger.LogInformation("Atlassian grant stored for {Provider} (scopes: {Scope}).", Options.ProviderName, response.Scope);
     }
 
     public async Task<string> GetAccessTokenAsync(CancellationToken cancellationToken)
@@ -190,26 +181,21 @@ public sealed class JiraTokenService(
         return token.AccessToken!;
     }
 
-    /// <summary>
-    /// Atlassian refused <paramref name="rejectedAccessToken"/> before its stated expiry. Refreshes once — unless
-    /// another request already did, in which case the newer token is simply returned.
-    /// </summary>
     public async Task<string> RefreshAfterRejectionAsync(string rejectedAccessToken, CancellationToken cancellationToken)
     {
         var token = await RefreshUnderGateAsync(rejectedAccessToken, force: true, cancellationToken).ConfigureAwait(false);
         return token.AccessToken!;
     }
 
-    /// <summary>Refreshes now, whatever the expiry says — the diagnostic <c>POST /oauth/refresh</c> and the keep-alive.</summary>
     public Task RefreshAsync(CancellationToken cancellationToken) =>
         RefreshUnderGateAsync(rejectedAccessToken: null, force: true, cancellationToken);
 
-    public async Task<JiraOAuthStatus> GetStatusAsync(CancellationToken cancellationToken)
+    public async Task<AtlassianOAuthStatus> GetStatusAsync(CancellationToken cancellationToken, string? authMode = null)
     {
         var token = await tokenStore.GetAsync(Options.ProviderName, cancellationToken).ConfigureAwait(false);
         var redirect = await GetRedirectUriAsync(cancellationToken).ConfigureAwait(false);
 
-        return new JiraOAuthStatus(
+        return new AtlassianOAuthStatus(
             !string.IsNullOrWhiteSpace(Options.ClientId) && !string.IsNullOrWhiteSpace(Options.ClientSecret),
             !string.IsNullOrWhiteSpace(token?.AccessToken),
             !string.IsNullOrWhiteSpace(token?.RefreshToken),
@@ -217,10 +203,10 @@ public sealed class JiraTokenService(
             token?.UpdatedAt,
             token?.Scope,
             redirect.RedirectUri ?? string.Empty,
-            redirect.Source);
+            redirect.Source,
+            authMode);
     }
 
-    /// <summary>When the stored grant was last refreshed or created; null when there is none.</summary>
     public async Task<DateTimeOffset?> GetLastRefreshAsync(CancellationToken cancellationToken)
     {
         var token = await tokenStore.GetAsync(Options.ProviderName, cancellationToken).ConfigureAwait(false);
@@ -235,7 +221,6 @@ public sealed class JiraTokenService(
             var token = await tokenStore.GetAsync(Options.ProviderName, cancellationToken).ConfigureAwait(false)
                 ?? throw NotAuthorised();
 
-            // Another request refreshed while this one waited at the gate: its token is the answer.
             var alreadyReplaced = rejectedAccessToken is not null
                 && !string.Equals(token.AccessToken, rejectedAccessToken, StringComparison.Ordinal);
             if (alreadyReplaced && !NeedsRefresh(token))
@@ -275,7 +260,7 @@ public sealed class JiraTokenService(
 
     private async Task<AtlassianTokenResponse> RequestTokenAsync(Dictionary<string, string> body, CancellationToken cancellationToken)
     {
-        var tokenUri = HttpsUriValidator.RequireHttpsOrLoopback(Options.TokenUrl, "Jira:TokenUrl");
+        var tokenUri = HttpsUriValidator.RequireHttpsOrLoopback(Options.TokenUrl, $"{Options.SectionPrefix}:TokenUrl");
 
         using var request = new HttpRequestMessage(HttpMethod.Post, tokenUri)
         {
@@ -283,7 +268,7 @@ public sealed class JiraTokenService(
         };
         request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
 
-        using var response = await httpClientFactory.CreateClient(HttpClientName)
+        using var response = await httpClientFactory.CreateClient(Options.HttpClientName)
             .SendAsync(request, cancellationToken).ConfigureAwait(false);
         var text = await response.Content.ReadAsStringAsync(cancellationToken).ConfigureAwait(false);
 
@@ -294,7 +279,7 @@ public sealed class JiraTokenService(
         }
         catch (JsonException)
         {
-            // Not JSON — reported below with the status.
+            // Reported below with HTTP status.
         }
 
         if (response.IsSuccessStatusCode && !string.IsNullOrWhiteSpace(parsed?.AccessToken))
@@ -307,15 +292,13 @@ public sealed class JiraTokenService(
 
         throw error switch
         {
-            // The refresh token is spent (rotated past its reuse interval), expired (90 days unused) or revoked, or
-            // the code was used already. Only a new authorization helps.
-            "invalid_grant" or "access_denied" => new JiraAuthorizationException(
+            "invalid_grant" or "access_denied" => new AtlassianAuthorizationException(
                 $"Atlassian refused the stored grant ({detail}). Authorise this deployment again: GET /oauth/authorize-url."),
-            "invalid_client" or "unauthorized_client" => new JiraAuthorizationException(
-                $"Atlassian refused the client credentials ({detail}) — check Jira:ClientId and Jira:ClientSecret."),
+            "invalid_client" or "unauthorized_client" => new AtlassianAuthorizationException(
+                $"Atlassian refused the client credentials ({detail}) — check {Options.SectionPrefix}:ClientId and {Options.SectionPrefix}:ClientSecret."),
             _ when response.StatusCode is HttpStatusCode.BadRequest or HttpStatusCode.Unauthorized or HttpStatusCode.Forbidden =>
-                new JiraAuthorizationException($"Atlassian's token endpoint answered {(int)response.StatusCode}: {detail ?? Truncate(text)}"),
-            _ => new JiraUpstreamException($"Atlassian's token endpoint answered {(int)response.StatusCode}: {detail ?? Truncate(text)}")
+                new AtlassianAuthorizationException($"Atlassian's token endpoint answered {(int)response.StatusCode}: {detail ?? Truncate(text)}"),
+            _ => new AtlassianUpstreamException($"Atlassian's token endpoint answered {(int)response.StatusCode}: {detail ?? Truncate(text)}")
         };
     }
 
@@ -324,8 +307,6 @@ public sealed class JiraTokenService(
         var token = new OAuthToken(
             Options.ProviderName,
             response.AccessToken,
-            // A rotating grant always answers a refresh with a new refresh token; keeping the old one is only a
-            // fallback for an answer that carries none, which would otherwise leave nothing to refresh with.
             string.IsNullOrWhiteSpace(response.RefreshToken) ? previousRefreshToken : response.RefreshToken,
             response.TokenType,
             response.Scope,
@@ -345,12 +326,12 @@ public sealed class JiraTokenService(
     {
         if (string.IsNullOrWhiteSpace(Options.ClientId) || string.IsNullOrWhiteSpace(Options.ClientSecret))
         {
-            throw new InvalidOperationException("Jira:ClientId and Jira:ClientSecret are not configured.");
+            throw new InvalidOperationException($"{Options.SectionPrefix}:ClientId and {Options.SectionPrefix}:ClientSecret are not configured.");
         }
     }
 
-    private static JiraAuthorizationException NotAuthorised() =>
-        new("This deployment is not connected to Jira yet. Test connection on the Jira instance in INTERA gives a sign-in link (so does GET /oauth/authorize-url); open it and sign in to Atlassian.");
+    private AtlassianAuthorizationException NotAuthorised() =>
+        new($"This deployment is not connected to {Options.ProviderName} yet. Test connection in INTERA gives a sign-in link (so does GET /oauth/authorize-url); open it and sign in to Atlassian.");
 
     private static string NormalizeScopes(string scopes) =>
         string.Join(' ', scopes.Split([' ', ',', '\n', '\r', '\t'], StringSplitOptions.RemoveEmptyEntries));

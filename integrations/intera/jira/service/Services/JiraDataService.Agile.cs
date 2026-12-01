@@ -1,5 +1,7 @@
 using Intera.Jira.Api.Clients;
-using Intera.Jira.Api.Infrastructure;
+using Intera.Common.Infrastructure.Atlassian;
+using Intera.Common.Infrastructure.Caching;
+using Intera.Common.Infrastructure.Query;
 using System.Text.Json;
 
 namespace Intera.Jira.Api.Services;
@@ -45,26 +47,26 @@ public sealed partial class JiraDataService
         [
             .. boards.Items.Select(board =>
             {
-                var id = JiraJson.String(board, "id");
-                var location = JiraJson.Object(board, "location");
+                var id = AtlassianJson.String(board, "id");
+                var location = AtlassianJson.Object(board, "location");
                 var filter = id is not null && filters.TryGetValue(id, out var known) ? known : default;
 
                 return Stamp(context, new Row
                 {
                     ["board_id"] = id,
-                    ["board_name"] = JiraJson.String(board, "name"),
-                    ["board_type"] = JiraJson.String(board, "type"),
-                    ["project_id"] = JiraJson.String(location, "projectId"),
-                    ["project_key"] = JiraJson.String(location, "projectKey"),
-                    ["project_name"] = JiraJson.String(location, "projectName"),
+                    ["board_name"] = AtlassianJson.String(board, "name"),
+                    ["board_type"] = AtlassianJson.String(board, "type"),
+                    ["project_id"] = AtlassianJson.String(location, "projectId"),
+                    ["project_key"] = AtlassianJson.String(location, "projectKey"),
+                    ["project_name"] = AtlassianJson.String(location, "projectName"),
                     ["filter_id"] = filter.Id,
                     ["filter_name"] = filter.Name,
                     // A board lives in a project or in a user's space; the list says which only by what it fills in.
-                    ["location_type"] = JiraJson.String(location, "projectId") is not null ? "project"
-                        : JiraJson.String(location, "userAccountId") is not null ? "user"
+                    ["location_type"] = AtlassianJson.String(location, "projectId") is not null ? "project"
+                        : AtlassianJson.String(location, "userAccountId") is not null ? "user"
                         : null,
-                    ["location_name"] = JiraJson.String(location, "displayName") ?? JiraJson.String(location, "name"),
-                    ["is_private"] = JiraJson.Boolean(board, "isPrivate")
+                    ["location_name"] = AtlassianJson.String(location, "displayName") ?? AtlassianJson.String(location, "name"),
+                    ["is_private"] = AtlassianJson.Boolean(board, "isPrivate")
                 }, null, boards.FetchedAt);
             })
         ];
@@ -81,7 +83,7 @@ public sealed partial class JiraDataService
         IReadOnlyList<JsonElement> boards,
         CancellationToken cancellationToken)
     {
-        var ids = boards.Select(static board => JiraJson.String(board, "id")).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
+        var ids = boards.Select(static board => AtlassianJson.String(board, "id")).OfType<string>().Distinct(StringComparer.Ordinal).ToList();
         RequireFanout(ids.Count, "boards");
 
         var configurations = await FanOutAsync(ids, async id =>
@@ -90,16 +92,16 @@ public sealed partial class JiraDataService
             {
                 var configuration = await client.GetAsync(context.Site, $"rest/agile/1.0/board/{id}/configuration", null, reference: true, cancellationToken)
                     .ConfigureAwait(false);
-                return (BoardId: id, FilterId: JiraJson.String(JiraJson.Object(configuration.Root, "filter"), "id"));
+                return (BoardId: id, FilterId: AtlassianJson.String(AtlassianJson.Object(configuration.Root, "filter"), "id"));
             }
-            catch (Exception exception) when (exception is JiraAuthorizationException or JiraRequestException)
+            catch (Exception exception) when (exception is AtlassianAuthorizationException or AtlassianRequestException)
             {
                 logger.LogWarning("Jira refused the configuration of board {BoardId}: {Message}", id, exception.Message);
                 return (BoardId: id, FilterId: (string?)null);
             }
         }).ConfigureAwait(false);
 
-        var filterIds = configurations.Select(static entry => entry.FilterId).OfType<string>().Where(Jql.IsNumericId).Distinct(StringComparer.Ordinal).ToList();
+        var filterIds = configurations.Select(static entry => entry.FilterId).OfType<string>().Where(AtlassianJql.IsNumericId).Distinct(StringComparer.Ordinal).ToList();
         var names = new Dictionary<string, string?>(StringComparer.Ordinal);
 
         var lists = await FanOutAsync(filterIds.Chunk(200), chunk => client.GetPagedAsync(
@@ -113,9 +115,9 @@ public sealed partial class JiraDataService
 
         foreach (var filter in lists.SelectMany(static list => list.Items))
         {
-            if (JiraJson.String(filter, "id") is { } filterId)
+            if (AtlassianJson.String(filter, "id") is { } filterId)
             {
-                names[filterId] = JiraJson.String(filter, "name");
+                names[filterId] = AtlassianJson.String(filter, "name");
             }
         }
 
@@ -129,7 +131,7 @@ public sealed partial class JiraDataService
 
     private async Task<List<Row>> LoadSprintsAsync(ReadContext context, CancellationToken cancellationToken)
     {
-        var sprintIds = Keys(context.Query, "sprint_id").Where(Jql.IsNumericId).ToList();
+        var sprintIds = Keys(context.Query, "sprint_id").Where(AtlassianJql.IsNumericId).ToList();
         var states = Keys(context.Query, "state").Select(static state => state.ToLowerInvariant()).ToList();
 
         List<(JsonElement Sprint, string? ListedOn, DateTime FetchedAt)> sprints;
@@ -149,8 +151,8 @@ public sealed partial class JiraDataService
             var boards = await ReadBoardsAsync(context.Site, null, cancellationToken).ConfigureAwait(false);
             var wantedBoards = Keys(context.Query, "board_id", "origin_board_id");
             var boardIds = boards.Items
-                .Where(static board => !string.Equals(JiraJson.String(board, "type"), "kanban", StringComparison.OrdinalIgnoreCase))
-                .Select(static board => JiraJson.String(board, "id"))
+                .Where(static board => !string.Equals(AtlassianJson.String(board, "type"), "kanban", StringComparison.OrdinalIgnoreCase))
+                .Select(static board => AtlassianJson.String(board, "id"))
                 .OfType<string>()
                 .Where(id => wantedBoards.Count == 0 || wantedBoards.Contains(id, StringComparer.Ordinal))
                 .Distinct(StringComparer.Ordinal)
@@ -170,7 +172,7 @@ public sealed partial class JiraDataService
                         .ConfigureAwait(false);
                     return list.Items.Select(sprint => (sprint, (string?)boardId, list.FetchedAt)).ToList();
                 }
-                catch (JiraRequestException exception)
+                catch (AtlassianRequestException exception)
                 {
                     logger.LogDebug("Jira refused the sprints of board {BoardId}: {Message}", boardId, exception.Message);
                     return [];
@@ -183,25 +185,25 @@ public sealed partial class JiraDataService
         return
         [
             .. sprints
-                .Where(static entry => JiraJson.String(entry.Sprint, "id") is not null)
-                .GroupBy(static entry => JiraJson.String(entry.Sprint, "id")!, StringComparer.Ordinal)
+                .Where(static entry => AtlassianJson.String(entry.Sprint, "id") is not null)
+                .GroupBy(static entry => AtlassianJson.String(entry.Sprint, "id")!, StringComparer.Ordinal)
                 .Select(group =>
                 {
                     var (sprint, listedOn, fetchedAt) = group.First();
-                    var origin = JiraJson.String(sprint, "originBoardId");
+                    var origin = AtlassianJson.String(sprint, "originBoardId");
 
                     return Stamp(context, new Row
                     {
                         ["sprint_id"] = group.Key,
                         // One row per sprint: under the board it was created on, else the first board that listed it.
                         ["board_id"] = origin ?? listedOn,
-                        ["sprint_name"] = JiraJson.String(sprint, "name"),
-                        ["state"] = JiraJson.String(sprint, "state"),
-                        ["goal"] = JiraJson.String(sprint, "goal"),
-                        ["start_date"] = JiraJson.Timestamp(sprint, "startDate"),
-                        ["end_date"] = JiraJson.Timestamp(sprint, "endDate"),
-                        ["complete_date"] = JiraJson.Timestamp(sprint, "completeDate"),
-                        ["created_date"] = JiraJson.Timestamp(sprint, "createdDate"),
+                        ["sprint_name"] = AtlassianJson.String(sprint, "name"),
+                        ["state"] = AtlassianJson.String(sprint, "state"),
+                        ["goal"] = AtlassianJson.String(sprint, "goal"),
+                        ["start_date"] = AtlassianJson.Timestamp(sprint, "startDate"),
+                        ["end_date"] = AtlassianJson.Timestamp(sprint, "endDate"),
+                        ["complete_date"] = AtlassianJson.Timestamp(sprint, "completeDate"),
+                        ["created_date"] = AtlassianJson.Timestamp(sprint, "createdDate"),
                         ["origin_board_id"] = origin
                     }, null, fetchedAt);
                 })
