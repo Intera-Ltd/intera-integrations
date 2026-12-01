@@ -18,6 +18,7 @@ export const manifest: IIntegrationManifest = {
   capabilities: [DATA_SOURCE_CAPABILITY],
   defaultCacheTtlSec: DEFAULT_CACHE_TTL_SEC,
   types: ['accounting'],
+  iconFile: 'assets/icon.svg',
   description:
     'Connect Microsoft Dynamics 365 Business Central to query companies, customers, vendors, sales and purchase invoices, and general ledger entries.',
   configSchema: [],

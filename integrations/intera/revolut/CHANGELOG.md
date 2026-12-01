@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.5.1] - 2026-12-01
+
+### Changed
+
+- Normalized optical `viewBox` padding on `assets/icon.svg` so catalog and instance tiles render with uniform margins.
+
 ## [3.5.0] - 2026-11-24
 
 ### Added

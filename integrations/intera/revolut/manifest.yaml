@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.revolut
 name: Revolut Business
-version: '3.5.0'
+version: '3.5.1'
 runtime_id: intera-revolut-integration
 developer:
   id: intera

@@ -85,7 +85,7 @@ describe('asana bundle contract', () => {
     assert.equal(distBundle.dataSources.length, 16);
     assert.equal(typeof distBundle.testConnection, 'function');
     assert.equal(bundle.manifest.id, 'intera-asana-integration');
-    assert.equal(bundle.manifest.version, '3.2.1');
+    assert.equal(bundle.manifest.version, '3.2.2');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.equal(bundle.dataSources.length, 16);
     assert.deepEqual(bundle.getDataSources(), bundle.dataSources);

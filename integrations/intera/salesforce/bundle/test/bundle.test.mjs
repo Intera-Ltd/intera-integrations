@@ -43,7 +43,7 @@ const accounts = () => bundle.dataSources.find((s) => s.id === 'salesforce_accou
 describe('salesforce bundle contract', () => {
   it('exports manifest, 6 dataSources, getDataSources, and testConnection', () => {
     assert.equal(bundle.manifest.id, 'intera-salesforce-integration');
-    assert.equal(bundle.manifest.version, '3.3.0');
+    assert.equal(bundle.manifest.version, '3.3.1');
     assert.equal(bundle.manifest.requires.core, '>=0.5.94');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.configSchema, []);

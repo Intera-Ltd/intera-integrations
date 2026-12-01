@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.zoho-inventory
 name: Zoho Inventory
-version: '3.4.0'
+version: '3.4.1'
 runtime_id: intera-zoho-inventory-integration
 developer:
   id: intera

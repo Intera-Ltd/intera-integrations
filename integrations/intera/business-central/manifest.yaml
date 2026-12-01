@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.business-central
 name: Microsoft Dynamics 365 Business Central
-version: '3.2.0'
+version: '3.2.1'
 runtime_id: intera-businesscentral-integration
 developer:
   id: intera

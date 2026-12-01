@@ -18,6 +18,7 @@ export const manifest: IIntegrationManifest = {
   capabilities: [DATA_SOURCE_CAPABILITY],
   defaultCacheTtlSec: DEFAULT_CACHE_TTL_SEC,
   types: ['sales_crm'],
+  iconFile: 'assets/icon.svg',
   description:
     'Connect Salesforce CRM to monitor accounts, pipeline opportunities, cases, tasks, events, and customer orders.',
   configSchema: [],

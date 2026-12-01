@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.jira
 name: Jira
-version: '3.4.1'
+version: '3.4.2'
 runtime_id: intera-jira-integration
 developer:
   id: intera

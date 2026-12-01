@@ -300,7 +300,7 @@ describe('onedrive-excel bundle contract', () => {
     assert.equal(typeof distBundle.testConnection, 'function');
     assert.equal(bundle.manifest.id, 'intera-onedrive-excel-integration');
     assert.equal(bundle.manifest.name, 'Excel (OneDrive / SharePoint)');
-    assert.equal(bundle.manifest.version, '3.3.0');
+    assert.equal(bundle.manifest.version, '3.3.1');
     assert.deepEqual(bundle.manifest.requires, { core: '>=0.5.25' });
     assert.deepEqual(bundle.manifest.compatibility, { integration_contract: 2 });
     assert.equal(bundle.manifest.iconFile, 'assets/icon.svg');

@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-revolut-integration';
 export const INTEGRATION_NAME = 'Revolut Business';
-export const INTEGRATION_VERSION = '3.5.0';
+export const INTEGRATION_VERSION = '3.5.1';
 
 export const DIRECT_API_KIND = 'direct_api';
 export const DATA_SOURCE_CAPABILITY = 'datasource';
