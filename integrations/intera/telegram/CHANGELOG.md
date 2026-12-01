@@ -4,6 +4,17 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [1.0.5] - 2026-12-01
+
+### Added
+
+- Failure reason codes for localized error messages in INTERA: errors of
+  `testTransport` and `beginUserLink` carry `reason` (`credentials_invalid`,
+  `credentials_rejected`, `not_found`, `address_invalid`, `unreachable`,
+  `rate_limited`, `webhook_set`, `in_use`) and, on a 429, `retryAfterSec`.
+  INTERA shows the reason in the user's language; the English message stays
+  the fallback, so an older INTERA keeps showing it as before.
+
 ## [1.0.4] - 2026-12-01
 
 ### Added

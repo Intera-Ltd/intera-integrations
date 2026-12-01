@@ -17,7 +17,11 @@ import {
   TELEGRAM_MESSAGE_MAX_LENGTH,
   TRUNCATION_MARK,
 } from './constants';
-import { classifyTelegramFailure, describeTelegramError } from './errors';
+import {
+  classifyTelegramFailure,
+  describeTelegramError,
+  telegramFailureReason,
+} from './errors';
 import {
   TelegramApiError,
   callTelegram,
@@ -51,9 +55,23 @@ interface ITelegramUpdate {
   message?: ITelegramMessage;
 }
 
-/** Every hook error is an `Error` with a clear message. */
+/**
+ * Every hook error is an `Error` with a clear message and, where possible, a
+ * reason code (`reason`, plus `retryAfterSec` on 429): Core then shows the
+ * text in the administrator's language.
+ */
 function readable(error: unknown): Error {
-  return new Error(describeTelegramError(error));
+  const result: Error & { reason?: string; retryAfterSec?: number } = new Error(
+    describeTelegramError(error),
+  );
+  const reason = telegramFailureReason(error);
+  if (reason !== null) {
+    result.reason = reason;
+  }
+  if (error instanceof TelegramApiError && error.retryAfterSec !== null) {
+    result.retryAfterSec = error.retryAfterSec;
+  }
+  return result;
 }
 
 async function getBot(

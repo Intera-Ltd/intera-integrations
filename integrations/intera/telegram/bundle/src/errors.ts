@@ -6,8 +6,15 @@ import {
   HTTP_TOO_MANY_REQUESTS,
   HTTP_UNAUTHORIZED,
 } from './constants';
-import { TelegramApiError, TelegramNetworkError } from './telegram-api';
-import type { TMessagingSendFailureKind } from './types';
+import {
+  TelegramApiError,
+  TelegramNetworkError,
+  TelegramSettingsError,
+} from './telegram-api';
+import type {
+  TMessagingSendFailureKind,
+  TMessagingTransportFailureReason,
+} from './types';
 
 /** Telegram error text an administrator can act on; never contains the bot token. */
 export function describeTelegramError(error: unknown): string {
@@ -47,6 +54,37 @@ export function describeTelegramError(error: unknown): string {
         : 'Telegram rate limit reached. Retry later.';
     default:
       return `Telegram API error ${errorCode}: ${description}`;
+  }
+}
+
+/**
+ * The reason code for Core: with it the administrator sees the text in their
+ * own language (the English text of {@link describeTelegramError} stays the
+ * fallback). Errors without a code of their own (403, 400, others) give `null`.
+ */
+export function telegramFailureReason(
+  error: unknown,
+): TMessagingTransportFailureReason | null {
+  if (error instanceof TelegramSettingsError) {
+    return error.reason;
+  }
+  if (error instanceof TelegramNetworkError) {
+    return 'unreachable';
+  }
+  if (!(error instanceof TelegramApiError)) {
+    return null;
+  }
+  switch (error.errorCode) {
+    case HTTP_UNAUTHORIZED:
+      return 'credentials_rejected';
+    case HTTP_NOT_FOUND:
+      return 'not_found';
+    case HTTP_CONFLICT:
+      return /webhook/i.test(error.description) ? 'webhook_set' : 'in_use';
+    case HTTP_TOO_MANY_REQUESTS:
+      return 'rate_limited';
+    default:
+      return null;
   }
 }
 

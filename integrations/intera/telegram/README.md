@@ -12,7 +12,7 @@ The bundle has no runtime dependencies: Bot API calls go through the built-in
 | --- | --- |
 | Catalog id | `intera.telegram` |
 | Runtime id | `telegram-transport` |
-| Version | 1.0.4 |
+| Version | 1.0.5 |
 | Integration Contract | 2 |
 | Lowest INTERA version | 0.5.273 |
 | License | Apache-2.0 |
@@ -72,6 +72,15 @@ INTERA what to do:
   person is unreachable; no retries, the error shows in their profile, the
   transport stays healthy;
 - `temporary` (network, 429, 5xx, other 400): INTERA retries on its schedule.
+
+Since 1.0.5 an error of the connection test or of the link start also carries
+a reason code (`reason`): `credentials_rejected` (401), `not_found` (404),
+`webhook_set` / `in_use` (409), `rate_limited` (429, with `retryAfterSec`),
+`unreachable` (network), `credentials_invalid` / `address_invalid` (a bad
+token or address in the settings). INTERA shows the reason in the
+administrator's language by this code; the English text above is the
+fallback. An INTERA version that does not read the code shows the English
+text as before.
 
 ## Bot name
 

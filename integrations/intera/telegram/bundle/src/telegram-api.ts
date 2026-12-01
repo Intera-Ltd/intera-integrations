@@ -8,7 +8,10 @@ import {
   RATE_LIMIT_MAX_RETRIES,
   RATE_LIMIT_MAX_WAIT_SEC,
 } from './constants';
-import type { TMessagingTransportSettings } from './types';
+import type {
+  TMessagingTransportFailureReason,
+  TMessagingTransportSettings,
+} from './types';
 
 /** What the client needs from outside; replaced in tests. */
 export interface ITelegramDeps {
@@ -49,6 +52,17 @@ export class TelegramNetworkError extends Error {
   }
 }
 
+/** The transport settings are unusable; `reason` is the code Core translates. */
+export class TelegramSettingsError extends Error {
+  constructor(
+    message: string,
+    readonly reason: TMessagingTransportFailureReason,
+  ) {
+    super(message);
+    this.name = 'TelegramSettingsError';
+  }
+}
+
 interface ITelegramEnvelope {
   ok: boolean;
   result?: unknown;
@@ -63,11 +77,15 @@ export function connectionOf(
 ): ITelegramConnection {
   const token = settings[BOT_TOKEN_SETTING];
   if (typeof token !== 'string' || token.trim() === '') {
-    throw new Error('Bot token is required');
+    throw new TelegramSettingsError(
+      'Bot token is required',
+      'credentials_invalid',
+    );
   }
   if (!BOT_TOKEN_PATTERN.test(token.trim())) {
-    throw new Error(
+    throw new TelegramSettingsError(
       'Bot token looks wrong: expected "<digits>:<letters>" as @BotFather shows it',
+      'credentials_invalid',
     );
   }
   const raw = settings[API_BASE_URL_SETTING];
@@ -79,10 +97,16 @@ export function connectionOf(
   try {
     parsed = new URL(base);
   } catch {
-    throw new Error('Bot API address must be an http(s) URL');
+    throw new TelegramSettingsError(
+      'Bot API address must be an http(s) URL',
+      'address_invalid',
+    );
   }
   if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
-    throw new Error('Bot API address must be an http(s) URL');
+    throw new TelegramSettingsError(
+      'Bot API address must be an http(s) URL',
+      'address_invalid',
+    );
   }
   return { baseUrl: base.replace(/\/+$/, ''), token: token.trim() };
 }
