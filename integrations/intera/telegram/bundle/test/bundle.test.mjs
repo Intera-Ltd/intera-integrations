@@ -68,7 +68,7 @@ describe('manifest and exports', () => {
   it('exports the runtime manifest, no data sources and the telegram transport', () => {
     assert.deepEqual(distBundle.manifest, bundle.manifest);
     assert.equal(bundle.manifest.id, 'telegram-transport');
-    assert.equal(bundle.manifest.version, '1.0.3');
+    assert.equal(bundle.manifest.version, '1.0.4');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.equal(bundle.manifest.iconFile, 'assets/icon.svg');
     assert.deepEqual(distBundle.dataSources, []);

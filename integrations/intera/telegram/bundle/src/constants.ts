@@ -2,7 +2,7 @@ export const INTEGRATION_ID = 'telegram-transport';
 export const INTEGRATION_NAME = 'Telegram';
 export const INTEGRATION_CONTRACT = 2;
 export const ICON_FILE = 'assets/icon.svg';
-export const INTEGRATION_VERSION = '1.0.3';
+export const INTEGRATION_VERSION = '1.0.4';
 export const DIRECT_API_KIND = 'direct_api';
 export const DEFAULT_CACHE_TTL_SEC = 60;
 

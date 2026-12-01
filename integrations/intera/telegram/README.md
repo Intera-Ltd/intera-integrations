@@ -12,7 +12,7 @@ The bundle has no runtime dependencies: Bot API calls go through the built-in
 | --- | --- |
 | Catalog id | `intera.telegram` |
 | Runtime id | `telegram-transport` |
-| Version | 1.0.3 |
+| Version | 1.0.4 |
 | Integration Contract | 2 |
 | Lowest INTERA version | 0.5.273 |
 | License | Apache-2.0 |
