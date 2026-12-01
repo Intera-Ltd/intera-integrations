@@ -20,6 +20,7 @@ export const manifest: IIntegrationManifest = {
   capabilities: [DATA_SOURCE_CAPABILITY, WEBHOOK_CAPABILITY],
   defaultCacheTtlSec: DEFAULT_CACHE_TTL_SEC,
   types: ['ticketing'],
+  iconFile: 'assets/icon.svg',
   description:
     'Connect Zendesk Support to monitor tickets, backlog, first-response and resolution times, SLA breaches, ' +
     'reopens, workload by agent, group and customer, and CSAT. INTERA reads the metrics Zendesk already calculates ' +

@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-onedrive-excel-integration';
 export const INTEGRATION_NAME = 'Excel (OneDrive / SharePoint)';
-export const INTEGRATION_VERSION = '3.3.0';
+export const INTEGRATION_VERSION = '3.3.1';
 
 export const DIRECT_API_KIND = 'readonly_api' as const;
 export const DATA_SOURCE_CAPABILITY = 'datasource';

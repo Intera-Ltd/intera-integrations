@@ -59,7 +59,7 @@ describe('sanctions bundle contract', () => {
     assert.equal(typeof distBundle.testConnection, 'function');
     assert.equal(bundle.manifest.id, 'intera-sanctions-integration');
     assert.equal(bundle.manifest.name, 'SanctionsCheck');
-    assert.equal(bundle.manifest.version, '1.2.1');
+    assert.equal(bundle.manifest.version, '1.2.2');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.getDataSources(), bundle.dataSources);
     assert.equal(typeof bundle.testConnection, 'function');

@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.xero
 name: Xero
-version: '3.4.0'
+version: '3.4.1'
 runtime_id: intera-xero-integration
 developer:
   id: intera

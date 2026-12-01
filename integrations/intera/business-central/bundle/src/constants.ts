@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-businesscentral-integration';
 export const INTEGRATION_NAME = 'Microsoft Dynamics 365 Business Central';
-export const INTEGRATION_VERSION = '3.2.0';
+export const INTEGRATION_VERSION = '3.2.1';
 
 export const DIRECT_API_KIND = 'direct_api';
 export const DATA_SOURCE_CAPABILITY = 'datasource';

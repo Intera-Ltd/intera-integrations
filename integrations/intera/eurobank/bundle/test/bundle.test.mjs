@@ -55,7 +55,7 @@ describe('eurobank bundle contract', () => {
   it('exports manifest with zero manual configSchema fields, icon, dataSources, testConnection, and webhook hooks', () => {
     assert.equal(bundle.manifest.id, 'intera-eurobank-integration');
     assert.equal(bundle.manifest.name, 'Eurobank');
-    assert.equal(bundle.manifest.version, '3.2.0');
+    assert.equal(bundle.manifest.version, '3.2.1');
     assert.equal(bundle.manifest.requires.core, '>=0.5.94');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.capabilities, ['datasource', 'webhook']);

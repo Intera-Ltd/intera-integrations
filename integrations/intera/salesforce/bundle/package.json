@@ -1,9 +1,9 @@
 {
   "name": "@intera/intera-salesforce-integration",
   "private": true,
-  "version": "3.3.0",
+  "version": "3.3.1",
   "scripts": {
-    "build": "npm run clean && tsc -p tsconfig.json --noEmit && esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js",
+    "build": "npm run clean && tsc -p tsconfig.json --noEmit && esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js && node -e \"require('node:fs').cpSync('assets','dist/assets',{recursive:true})\"",
     "test": "npm run build && node --test test/*.test.mjs",
     "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\""
   },

@@ -18,6 +18,7 @@ export const manifest: IIntegrationManifest = {
   capabilities: [DATA_SOURCE_CAPABILITY],
   defaultCacheTtlSec: DEFAULT_CACHE_TTL_SEC,
   types: ['manufacturing'],
+  iconFile: 'assets/icon.svg',
   description:
     'Connect Unleashed inventory management to monitor warehouses, products, stock on hand, purchase and sales orders, shipments, transfers, stock counts, and supplier returns.',
   configSchema: [],

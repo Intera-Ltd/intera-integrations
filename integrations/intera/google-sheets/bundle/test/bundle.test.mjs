@@ -245,7 +245,7 @@ describe('google-sheets bundle contract', () => {
     assert.equal(typeof distBundle.testConnection, 'function');
     assert.equal(bundle.manifest.id, 'intera-gsheets-integration');
     assert.equal(bundle.manifest.name, 'Google Sheets');
-    assert.equal(bundle.manifest.version, '1.3.1');
+    assert.equal(bundle.manifest.version, '1.3.2');
     assert.deepEqual(bundle.manifest.requires, { core: '>=0.5.25' });
     assert.deepEqual(bundle.manifest.compatibility, { integration_contract: 2 });
     assert.equal(bundle.manifest.iconFile, 'assets/icon.svg');

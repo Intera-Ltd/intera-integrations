@@ -19,7 +19,7 @@ export const manifest: IIntegrationManifest = {
   capabilities: [DATA_SOURCE_CAPABILITY],
   defaultCacheTtlSec: DEFAULT_CACHE_TTL_SEC,
   author: 'Intera',
-  icon: '🛡️',
+  iconFile: 'assets/icon.svg',
   description:
     'Official sanctions lists as datasources, downloaded straight from the ' +
     'publisher once a day and searched locally — no per-name request leaves ' +

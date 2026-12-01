@@ -42,7 +42,7 @@ const customers = () => bundle.dataSources.find((s) => s.id === 'soft1_customers
 describe('soft1 bundle contract', () => {
   it('exports manifest with empty configSchema, 51 dataSources, getDataSources, and testConnection', () => {
     assert.equal(bundle.manifest.id, 'intera-soft1-integration');
-    assert.equal(bundle.manifest.version, '3.2.0');
+    assert.equal(bundle.manifest.version, '3.2.1');
     assert.equal(bundle.manifest.requires.core, '>=0.5.94');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.configSchema, []);

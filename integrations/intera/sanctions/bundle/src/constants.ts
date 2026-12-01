@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-sanctions-integration';
 export const INTEGRATION_NAME = 'SanctionsCheck';
-export const INTEGRATION_VERSION = '1.2.1';
+export const INTEGRATION_VERSION = '1.2.2';
 
 export const DIRECT_API_KIND = 'readonly_api' as const;
 export const DATA_SOURCE_CAPABILITY = 'datasource';

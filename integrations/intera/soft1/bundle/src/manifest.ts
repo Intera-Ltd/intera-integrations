@@ -18,6 +18,7 @@ export const manifest: IIntegrationManifest = {
   capabilities: [DATA_SOURCE_CAPABILITY],
   defaultCacheTtlSec: DEFAULT_CACHE_TTL_SEC,
   types: ['accounting'],
+  iconFile: 'assets/icon.svg',
   description:
     'Connect EntersoftOne Soft1 ERP to monitor accounting ledgers, receivables and payables, sales and purchase documents, inventory, cash/bank accounts, and project financials.',
   configSchema: [],

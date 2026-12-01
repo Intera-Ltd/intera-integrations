@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.onedrive-excel
 name: Excel (OneDrive / SharePoint)
-version: '3.3.0'
+version: '3.3.1'
 runtime_id: intera-onedrive-excel-integration
 developer:
   id: intera

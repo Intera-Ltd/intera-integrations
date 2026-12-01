@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-gsheets-integration';
 export const INTEGRATION_NAME = 'Google Sheets';
-export const INTEGRATION_VERSION = '1.3.1';
+export const INTEGRATION_VERSION = '1.3.2';
 
 export const DIRECT_API_KIND = 'readonly_api' as const;
 export const DATA_SOURCE_CAPABILITY = 'datasource';

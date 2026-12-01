@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-github-integration';
 export const INTEGRATION_NAME = 'GitHub';
-export const INTEGRATION_VERSION = '3.2.1';
+export const INTEGRATION_VERSION = '3.2.2';
 
 export const DIRECT_API_KIND = 'direct_api' as const;
 export const DATA_SOURCE_CAPABILITY = 'datasource';
