@@ -6,7 +6,8 @@ Connects INTERA directly to the GitHub REST API (`https://api.github.com` or Git
 | --- | --- |
 | Catalog id | `intera.github` |
 | Runtime id | `intera-github-integration` |
-| Version | 3.2.1 |
+| Version | 3.3.0 |
+| INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Bundle-only (`deployment.type: none`) |
@@ -16,10 +17,11 @@ Connects INTERA directly to the GitHub REST API (`https://api.github.com` or Git
 | Field | Kind | Required | Description |
 | --- | --- | --- | --- |
 | `owner` | `string` | yes | GitHub organization or user login |
-| `accessToken` | `secret` | no | Personal access token (mutually exclusive with `appId` + `appPrivateKey`) |
-| `appId` | `string` | no | GitHub App ID or Client ID |
-| `appPrivateKey` | `secret` | no | GitHub App PEM private key |
-| `installationId` | `string` | no | GitHub App installation ID (empty: auto-detected on `owner`) |
+| `authType` | `enum` | yes | `token` (`Personal access token`, default) or `github_app` (`GitHub App`) |
+| `accessToken` | `secret` | when `token` | Fine-grained or classic Personal Access Token |
+| `appId` | `string` | when `github_app` | GitHub App ID or Client ID |
+| `appPrivateKey` | `secret` | when `github_app` | GitHub App PEM private key |
+| `installationId` | `string` | no | GitHub App installation ID (shown for `github_app`; empty: auto-detected on `owner`) |
 | `repositories` | `string` | no | Comma-separated repository names (empty: all visible repositories) |
 | `includeArchivedRepositories` | `boolean` | no | Include contents of archived repositories (default: `false`) |
 | `historyDays` | `number` | no | Default lookback window in days when no filter lower bound is set (default: `30`) |

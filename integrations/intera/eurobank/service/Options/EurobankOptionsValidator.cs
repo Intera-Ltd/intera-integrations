@@ -47,7 +47,28 @@ public sealed class EurobankOptionsValidator : IValidateOptions<EurobankOptions>
 
         var hasCertificatePem = !string.IsNullOrWhiteSpace(options.ClientCertificatePem);
         var hasPrivateKeyPem = !string.IsNullOrWhiteSpace(options.ClientPrivateKeyPem);
-        if (hasCertificatePem != hasPrivateKeyPem)
+        var hasPfx = !string.IsNullOrWhiteSpace(options.ClientCertificatePfxBase64);
+        var mode = string.IsNullOrWhiteSpace(options.MtlsMode) ? null : options.MtlsMode.Trim().ToLowerInvariant();
+
+        if (mode == "pem")
+        {
+            if (!hasCertificatePem || !hasPrivateKeyPem)
+            {
+                failures.Add("Eurobank:ClientCertificatePem and Eurobank:ClientPrivateKeyPem must both be configured when Eurobank:MtlsMode is pem.");
+            }
+        }
+        else if (mode == "pfx")
+        {
+            if (!hasPfx)
+            {
+                failures.Add("Eurobank:ClientCertificatePfxBase64 must be configured when Eurobank:MtlsMode is pfx.");
+            }
+        }
+        else if (mode is not null and not "none")
+        {
+            failures.Add("Eurobank:MtlsMode must be 'pem', 'pfx', or 'none'.");
+        }
+        else if (mode is null && hasCertificatePem != hasPrivateKeyPem)
         {
             failures.Add(
                 "Eurobank:ClientCertificatePem and Eurobank:ClientPrivateKeyPem must both be configured together when using PEM mTLS credentials.");

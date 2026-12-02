@@ -40,7 +40,19 @@ test('accepts settings of every kind', () => {
   const { problems, warnings } = check({
     env: { ASPNETCORE_HTTP_PORTS: '8080' },
     settings: [
-      { ...token, description: 'Token of the Billing service account' },
+      {
+        name: 'auth_type',
+        label: 'Authentication type',
+        kind: 'enum',
+        required: true,
+        default: 'api_token',
+        options: [{ value: 'api_token', label: 'API Token' }, 'oauth2'],
+      },
+      {
+        ...token,
+        description: 'Token of the Billing service account',
+        visible_when: { setting: 'auth_type', equals: ['api_token'] },
+      },
       { name: 'region', label: 'Region', kind: 'string', default: 'eu' },
       { name: 'timeout_sec', label: 'Timeout', kind: 'number', default: 30 },
       { name: 'verbose', label: 'Verbose log', kind: 'boolean', default: false },
@@ -48,6 +60,29 @@ test('accepts settings of every kind', () => {
   });
   assert.deepEqual(problems, []);
   assert.deepEqual(warnings, []);
+});
+
+test('rejects invalid enum options and invalid visible_when conditions', () => {
+  const { problems } = check({
+    settings: [
+      { name: 'mode', label: 'Mode', kind: 'enum' },
+      { name: 'dc', label: 'DC', kind: 'enum', options: ['eu', 'us'], default: 'ap' },
+      { name: 'plain', label: 'Plain', kind: 'string', options: ['x'] },
+      { name: 'secret_key', label: 'Secret', kind: 'secret' },
+      { name: 'dep_secret', label: 'Dep', kind: 'string', visible_when: { setting: 'secret_key', equals: ['x'] } },
+      { name: 'dep_enum', label: 'Dep 2', kind: 'string', visible_when: { setting: 'dc', equals: ['ap'] } },
+    ],
+  });
+  assert.deepEqual(
+    problems.map((p) => p.split(':')[0]),
+    [
+      'deployment.settings[0].options',
+      'deployment.settings[1].default',
+      'deployment.settings[2].options',
+      'deployment.settings[4].visible_when.setting',
+      'deployment.settings[5].visible_when.equals[0]',
+    ],
+  );
 });
 
 test('rejects settings that are not a list', () => {

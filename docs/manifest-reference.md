@@ -128,12 +128,14 @@ as environment variables.
 | Field | Required | Rules |
 | --- | --- | --- |
 | `name` | yes | Key `^[a-z][a-z0-9_]{0,63}$`, unique within the list. |
-| `label` | yes | Label of the form field, up to 128 characters. |
-| `description` | no | Hint under the field, up to 500 characters. |
-| `kind` | yes | `string`, `secret`, `number` or `boolean`. |
-| `required` | no | `true`: the integration cannot be installed without a value (unless there is a `default`). |
+| `label` | yes | Label of the form field (string or `{ en, ru }`), up to 128 characters. |
+| `description` | no | Hint under the field (string or `{ en, ru }`), up to 500 characters. |
+| `kind` | yes | `string`, `secret`, `number`, `boolean` or `enum`. |
+| `required` | no | `true`: the integration cannot be installed without a value while visible (unless there is a `default`). |
 | `env` | no | Name of the variable in the container, `^[A-Z_][A-Z0-9_]*$`. Defaults to `name` in upper case. `PATH`, `HOME`, `DOCKER_*` and `INTERA_SERVICE_*` are reserved. |
-| `default` | no | Value of the same type, used when the administrator sets nothing. A `secret` has no default. |
+| `default` | no | Value of the same type, used when the administrator sets nothing. A `secret` has no default; an `enum` default must be one of `options`. |
+| `options` | for `enum` | Non-empty list of choices (`1..50`), each a string (`com`) or `{ value, label }` (`label` may be `{ en, ru }`). Only on `kind: enum`. Requires INTERA Core `>=0.5.320`. |
+| `visible_when` | no | `{ setting: <name>, equals: [...] }` — shows the field, enforces `required` and passes the variable to the container only while the referenced non-secret setting matches one of `equals`. Requires INTERA Core `>=0.5.320`. |
 
 ```yaml
 deployment:

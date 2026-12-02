@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.6.0] - 2026-12-02
+
+### Changed
+
+- Replaced raw API/portal/OAuth URL overrides with an `environment` (`production` | `sandbox`) dropdown and removed internal override fields from `deployment.settings` (`KKK-31`, requires Core `>=0.5.320`).
+
 ## [3.5.1] - 2026-12-01
 
 ### Changed

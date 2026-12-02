@@ -32,6 +32,12 @@ public sealed class RevolutOptionsValidator : IValidateOptions<RevolutOptions>
             failures.Add("Revolut:ClientAssertionAudience must be configured.");
         }
 
+        var env = string.IsNullOrWhiteSpace(options.Environment) ? "production" : options.Environment.Trim().ToLowerInvariant();
+        if (env is not ("production" or "sandbox"))
+        {
+            failures.Add("Revolut:Environment must be 'production' or 'sandbox'.");
+        }
+
         ValidateHttpsUrl(options.ApiBaseUrl, "Revolut:ApiBaseUrl", failures);
         ValidateHttpsUrl(options.BusinessPortalBaseUrl, "Revolut:BusinessPortalBaseUrl", failures);
         ValidateHttpsUrl(options.TokenEndpoint, "Revolut:TokenEndpoint", failures);

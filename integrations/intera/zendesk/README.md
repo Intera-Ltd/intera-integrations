@@ -6,7 +6,7 @@ Connects INTERA to Zendesk Support via OAuth 2.0 (relayed automatically through 
 | --- | --- |
 | Catalog id | `intera.zendesk` |
 | Runtime id | `intera-zendesk-integration` |
-| Version | 4.3.1 |
+| Version | 4.4.0 |
 | INTERA Core | `>=0.5.177` |
 | Integration Contract | 2 |
 | Provides | `css@1.0.0` |
@@ -15,18 +15,14 @@ Connects INTERA to Zendesk Support via OAuth 2.0 (relayed automatically through 
 
 ## Container settings (`deployment.settings`)
 
-INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` and `INTERA_SERVICE_DATA_KEY` (plus a persistent volume mounted at `/app/App_Data`).
+INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` and `INTERA_SERVICE_DATA_KEY` (plus a persistent volume mounted at `/app/App_Data`), and relays OAuth callbacks through INTERA Core's public `oauth-callback` webhook endpoint.
 
 | Name | Env | Kind | Required | Description |
 | --- | --- | --- | --- | --- |
 | `subdomain` | `ZENDESK__SUBDOMAIN` | `string` | yes | Zendesk subdomain (`acme` for `https://acme.zendesk.com`) |
 | `client_id` | `ZENDESK__CLIENTID` | `string` | yes | Zendesk OAuth client unique identifier |
 | `client_secret` | `ZENDESK__CLIENTSECRET` | `secret` | yes | Zendesk OAuth client secret |
-| `redirect_uri` | `ZENDESK__REDIRECTURI` | `string` | no | Optional redirect URL override (empty uses INTERA's relayed webhook callback) |
-| `base_url` | `ZENDESK__BASEURL` | `string` | no | Optional Zendesk base URL override |
 | `ticket_custom_fields` | `ZENDESK__TICKETCUSTOMFIELDS` | `string` | no | Custom fields included on `zendesk_tickets` (`*` or comma-separated IDs/titles) |
-| `use_incremental_export` | `ZENDESK__USEINCREMENTALEXPORT` | `boolean` | no | Use cursor-based Incremental Export API (default: `false`) |
-| `scopes` | `ZENDESK__SCOPES` | `string` | no | OAuth scopes (default: `read`) |
 
 ## Connection configuration (`configSchema`)
 

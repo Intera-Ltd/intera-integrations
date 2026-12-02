@@ -43,8 +43,8 @@ const customers = () => bundle.dataSources.find((s) => s.id === 'zoho_inventory_
 describe('zoho-inventory bundle contract', () => {
   it('exports manifest, 22 dataSources, getDataSources, provisionInstance, and testConnection', () => {
     assert.equal(bundle.manifest.id, 'intera-zoho-inventory-integration');
-    assert.equal(bundle.manifest.version, '3.4.1');
-    assert.equal(bundle.manifest.requires.core, '>=0.5.94');
+    assert.equal(bundle.manifest.version, '3.5.0');
+    assert.equal(bundle.manifest.requires.core, '>=0.5.320');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.configSchema, []);
     assert.equal(bundle.dataSources.length, 22);

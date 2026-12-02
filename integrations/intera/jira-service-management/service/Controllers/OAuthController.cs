@@ -76,7 +76,7 @@ public sealed class OAuthController(
     [HttpPost("refresh")]
     public async Task<ActionResult<ApiResponse<object>>> RefreshAsync(CancellationToken cancellationToken)
     {
-        if (options.CurrentValue.HasBasicAuth)
+        if (options.CurrentValue.UseBasicAuth)
         {
             return Ok(ApiResponse<object>.Success(new { status = "basic_auth" }));
         }
@@ -96,11 +96,12 @@ public sealed class OAuthController(
     public async Task<ActionResult<AtlassianOAuthStatus>> StatusAsync(CancellationToken cancellationToken)
     {
         var current = options.CurrentValue;
-        if (current.HasBasicAuth)
+        if (current.UseBasicAuth)
         {
+            var configured = current.HasBasicAuth;
             return Ok(new AtlassianOAuthStatus(
-                Configured: true,
-                HasAccessToken: true,
+                Configured: configured,
+                HasAccessToken: configured,
                 HasRefreshToken: false,
                 AccessTokenExpiresAt: null,
                 UpdatedAt: null,

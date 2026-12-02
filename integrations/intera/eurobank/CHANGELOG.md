@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.3.0] - 2026-12-02
+
+### Changed
+
+- Added required `mtls_mode` (`pem` | `pfx` | `none`, without a preselected default so PFX and sandbox upgrades explicitly select their mode in the update dialog while keeping stored secrets intact) with conditional `visible_when` fields in `deployment.settings`, and removed low-level URL/scope/redirect override fields from the install form (`KKK-31`, requires Core `>=0.5.320`).
+
 ## [3.2.1] - 2026-12-01
 
 ### Changed

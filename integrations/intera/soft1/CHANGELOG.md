@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.3.0] - 2026-12-02
+
+### Changed
+
+- Simplified `deployment.settings` on the Marketplace install form by removing low-level Soft1 session/fiscal-year tuning overrides (`module`, `ref_id`, `default_fiscal_years`, `max_fiscal_years`) (`KKK-31`).
+
 ## [3.2.1] - 2026-12-01
 
 ### Added

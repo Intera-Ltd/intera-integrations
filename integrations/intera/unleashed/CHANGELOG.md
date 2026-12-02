@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.3.0] - 2026-12-02
+
+### Changed
+
+- Simplified container settings (`deployment.settings`) to the two user credentials (`api_id`, `api_key`), keeping `api_base_url`, `client_type`, `page_size`, and `max_pages` as service defaults.
+
 ## [3.2.1] - 2026-12-01
 
 ### Added

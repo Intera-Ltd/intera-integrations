@@ -6,10 +6,15 @@ public sealed class JsmOptions : IAtlassianOAuthOptions
 {
     public const string SectionName = "Jsm";
     public const string ClientName = "jsm";
+    public const string ApiTokenAuthType = "api_token";
+    public const string OAuth2AuthType = "oauth2";
 
     public string SectionPrefix => SectionName;
 
     public string HttpClientName => ClientName;
+
+    /// <summary>Explicit authentication mode (<c>api_token</c> or <c>oauth2</c>).</summary>
+    public string AuthType { get; set; } = string.Empty;
 
     public string ApiGatewayUrl { get; set; } = "https://api.atlassian.com";
 
@@ -101,4 +106,23 @@ public sealed class JsmOptions : IAtlassianOAuthOptions
 
     public bool HasOAuthClient =>
         !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
+
+    public bool UseBasicAuth =>
+        NormalizeAuthType(AuthType) switch
+        {
+            ApiTokenAuthType => true,
+            OAuth2AuthType => false,
+            _ => HasBasicAuth
+        };
+
+    public bool IsConfigured => UseBasicAuth ? HasBasicAuth : HasOAuthClient;
+
+    public static string? NormalizeAuthType(string? raw) =>
+        raw?.Trim().ToLowerInvariant() switch
+        {
+            null or "" => null,
+            "api_token" or "basic" => ApiTokenAuthType,
+            "oauth2" or "oauth" => OAuth2AuthType,
+            var other => other
+        };
 }

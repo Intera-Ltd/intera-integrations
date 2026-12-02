@@ -42,7 +42,7 @@ const warehouses = () => bundle.dataSources.find((s) => s.id === 'unleashed_ware
 describe('unleashed bundle contract', () => {
   it('exports manifest with empty configSchema, 9 dataSources, getDataSources, and testConnection', () => {
     assert.equal(bundle.manifest.id, 'intera-unleashed-integration');
-    assert.equal(bundle.manifest.version, '3.2.1');
+    assert.equal(bundle.manifest.version, '3.3.0');
     assert.equal(bundle.manifest.requires.core, '>=0.5.94');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.configSchema, []);

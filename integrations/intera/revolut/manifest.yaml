@@ -2,12 +2,12 @@
 # Reference: docs/manifest-reference.md
 id: intera.revolut
 name: Revolut Business
-version: '3.5.1'
+version: '3.6.0'
 runtime_id: intera-revolut-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.94'
+  intera_min: '0.5.320'
   integration_contract: 2
 categories: [banking, payment]
 roles: [financial, telecom, shipmanagement, logistics, manufacturing, marketplaces, farming, b2b]
@@ -23,6 +23,15 @@ deployment:
   env:
     ASPNETCORE_HTTP_PORTS: '8080'
   settings:
+    - name: environment
+      label: Revolut Business Environment
+      kind: enum
+      required: true
+      default: 'production'
+      env: REVOLUT__ENVIRONMENT
+      options:
+        - { value: production, label: Production }
+        - { value: sandbox, label: Sandbox }
     - name: client_id
       label: Revolut OAuth Client ID
       kind: string
@@ -40,29 +49,3 @@ deployment:
       kind: string
       required: true
       env: REVOLUT__CLIENTASSERTIONISSUER
-    - name: api_base_url
-      label: Revolut Business API Base URL
-      kind: string
-      default: 'https://b2b.revolut.com/api/1.0'
-      env: REVOLUT__APIBASEURL
-    - name: business_portal_base_url
-      label: Revolut Business Portal Base URL
-      kind: string
-      default: 'https://business.revolut.com'
-      env: REVOLUT__BUSINESSPORTALBASEURL
-    - name: oauth_endpoint
-      label: OAuth Endpoint
-      kind: string
-      default: 'https://b2b.revolut.com/api/1.0/auth/token'
-      env: REVOLUT__OAUTHENDPOINT
-    - name: redirect_uri
-      label: OAuth Redirect URI override
-      description: Leave empty to relay OAuth redirects automatically through INTERA Core's webhook address
-      kind: string
-      required: false
-      env: REVOLUT__REDIRECTURI
-    - name: transactions_lookback_days
-      label: Transactions Lookback Days
-      kind: number
-      default: 90
-      env: REVOLUT__TRANSACTIONSLOOKBACKDAYS

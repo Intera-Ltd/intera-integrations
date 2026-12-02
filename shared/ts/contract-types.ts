@@ -25,7 +25,12 @@ export interface IIntegrationConfigField {
   kind: 'string' | 'number' | 'boolean' | 'enum' | 'secret';
   required?: boolean;
   options?: string[];
+  optionLabels?: Record<string, string>;
   defaultValue?: string | number | boolean;
+  visibleWhen?: {
+    field: string;
+    equals: Array<string | number | boolean>;
+  };
 }
 
 export interface IIntegrationWebhookManifest {
@@ -386,6 +391,7 @@ export interface IOAuthStatus {
   updated_at?: string | null;
   redirect_uri?: string;
   redirect_uri_source?: string | null;
+  auth_mode?: string;
 }
 
 export interface IApiEnvelope<T> {

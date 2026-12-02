@@ -2,12 +2,12 @@
 # Reference: docs/manifest-reference.md
 id: intera.jira-service-management
 name: Jira Service Management
-version: '1.0.0'
+version: '1.1.0'
 runtime_id: intera-jira-service-management-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.177'
+  intera_min: '0.5.320'
   integration_contract: 2
 categories: [customer-support]
 roles: [telecom, logistics, manufacturing, financial, marketplaces, b2b]
@@ -24,42 +24,61 @@ deployment:
   env:
     ASPNETCORE_HTTP_PORTS: '8080'
   settings:
+    - name: auth_type
+      label: Authentication type
+      description: Connect using an Atlassian API Token or an Atlassian OAuth 2.0 (3LO) application
+      kind: enum
+      required: true
+      default: 'api_token'
+      env: JSM__AUTHTYPE
+      options:
+        - { value: api_token, label: 'API Token (Basic Auth)' }
+        - { value: oauth2, label: 'Atlassian OAuth 2.0 (3LO)' }
     - name: site_url
       label: Jira Cloud Site URL
-      description: Jira site URL (e.g. https://acme.atlassian.net). Required for Basic API Token auth; optional default site URL or Cloud ID for OAuth 2.0
+      description: Jira site URL (e.g. https://acme.atlassian.net)
       kind: string
-      required: false
+      required: true
       env: JSM__SITEURL
+      visible_when:
+        setting: auth_type
+        equals: [api_token]
     - name: email
-      label: Atlassian Account Email (Basic Auth)
-      description: Account email paired with API Token when connecting via Basic authentication instead of OAuth 2.0
+      label: Atlassian Account Email
+      description: Account email of the Atlassian user owning the API token
       kind: string
-      required: false
+      required: true
       env: JSM__EMAIL
+      visible_when:
+        setting: auth_type
+        equals: [api_token]
     - name: api_token
-      label: Atlassian API Token (Basic Auth)
-      description: API token paired with Email and Jira Cloud Site URL for Basic authentication
+      label: Atlassian API Token
+      description: API token generated in Atlassian Account Security settings
       kind: secret
-      required: false
+      required: true
       env: JSM__APITOKEN
+      visible_when:
+        setting: auth_type
+        equals: [api_token]
     - name: client_id
       label: Atlassian OAuth 2.0 (3LO) Client ID
-      description: Client ID when connecting via Atlassian OAuth 2.0 (3LO) instead of Basic authentication
+      description: Client ID from the Atlassian Developer Console 3LO app
       kind: string
-      required: false
+      required: true
       env: JSM__CLIENTID
+      visible_when:
+        setting: auth_type
+        equals: [oauth2]
     - name: client_secret
       label: Atlassian OAuth 2.0 (3LO) Client Secret
-      description: Client Secret when connecting via Atlassian OAuth 2.0 (3LO)
+      description: Client Secret from the Atlassian Developer Console 3LO app
       kind: secret
-      required: false
+      required: true
       env: JSM__CLIENTSECRET
-    - name: redirect_uri
-      label: OAuth Callback URL override
-      description: Leave empty to relay OAuth redirects automatically through INTERA Core's webhook address
-      kind: string
-      required: false
-      env: JSM__REDIRECTURI
+      visible_when:
+        setting: auth_type
+        equals: [oauth2]
     - name: service_desk_ids
       label: Service Desk IDs or Project Keys
       description: Optional comma-separated Service Desk IDs or project keys (e.g. SUP, ITSM) restricting all reads
@@ -92,18 +111,7 @@ deployment:
       env: JSM__CUSTOMEREXTERNALREFERENCEFIELD
     - name: ticket_custom_fields
       label: Ticket Custom Fields
-      description: Comma-separated custom field IDs or names (or * for all) exposed on jsm_tickets
+      description: Optional comma-separated custom field IDs or names (or * for all) exposed on jsm_tickets
       kind: string
       required: false
       env: JSM__TICKETCUSTOMFIELDS
-    - name: closed_statuses
-      label: Closed Status Names
-      description: Comma-separated Jira status names normalized to css_status = closed
-      kind: string
-      default: 'Closed, Canceled, Cancelled, Declined'
-      env: JSM__CLOSEDSTATUSES
-    - name: scopes
-      label: OAuth Scopes override
-      kind: string
-      required: false
-      env: JSM__SCOPES

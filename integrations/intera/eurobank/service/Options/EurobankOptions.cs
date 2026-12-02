@@ -34,6 +34,9 @@ public sealed class EurobankOptions
     /// <summary>Comma-separated Eurobank v2 OAuth scopes requested at <c>/v2/oauth2/auth</c>.</summary>
     public string Scope { get; set; } = "v2.b2b.get.accounts,v2.b2b.get.account.details,v2.b2b.get.account.transactions";
 
+    /// <summary>Explicit mTLS client-certificate mode (<c>pem</c>, <c>pfx</c>, or <c>none</c>).</summary>
+    public string MtlsMode { get; set; } = string.Empty;
+
     /// <summary>PEM-encoded mTLS client certificate issued by the bank (mandatory in production, optional in sandbox).</summary>
     public string ClientCertificatePem { get; set; } = string.Empty;
 

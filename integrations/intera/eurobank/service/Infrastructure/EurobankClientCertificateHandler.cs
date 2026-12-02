@@ -26,11 +26,18 @@ public sealed class EurobankClientCertificateHandler : HttpClientHandler
 
     private static X509Certificate2? TryLoadCertificate(EurobankOptions options)
     {
+        var mode = string.IsNullOrWhiteSpace(options.MtlsMode) ? null : options.MtlsMode.Trim().ToLowerInvariant();
+        if (mode == "none")
+        {
+            return null;
+        }
+
         var password = string.IsNullOrEmpty(options.ClientCertificatePassword)
             ? null
             : options.ClientCertificatePassword;
 
-        if (!string.IsNullOrWhiteSpace(options.ClientCertificatePem) &&
+        if (mode is null or "pem" &&
+            !string.IsNullOrWhiteSpace(options.ClientCertificatePem) &&
             !string.IsNullOrWhiteSpace(options.ClientPrivateKeyPem))
         {
             var certPem = NormalizePem(options.ClientCertificatePem);
@@ -43,14 +50,14 @@ public sealed class EurobankClientCertificateHandler : HttpClientHandler
             return X509CertificateLoader.LoadPkcs12(ephemeral.Export(X509ContentType.Pkcs12), null);
         }
 
-        if (!string.IsNullOrWhiteSpace(options.ClientCertificatePfxBase64))
+        if (mode is null or "pfx" && !string.IsNullOrWhiteSpace(options.ClientCertificatePfxBase64))
         {
             var pfxBytes = Convert.FromBase64String(options.ClientCertificatePfxBase64.Trim());
             return X509CertificateLoader.LoadPkcs12(pfxBytes, password);
         }
 
         var certificatePath = ResolveCertificatePath(options.ClientCertificatePath);
-        if (!string.IsNullOrWhiteSpace(certificatePath) && File.Exists(certificatePath))
+        if (mode is null && !string.IsNullOrWhiteSpace(certificatePath) && File.Exists(certificatePath))
         {
             return X509CertificateLoader.LoadPkcs12FromFile(certificatePath, password);
         }

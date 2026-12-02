@@ -4,11 +4,32 @@ public sealed class RevolutOptions
 {
     public const string SectionName = "Revolut";
 
-    public string ApiBaseUrl { get; set; } = "https://b2b.revolut.com/api/1.0";
+    private string? apiBaseUrl;
+    private string? businessPortalBaseUrl;
+    private string? tokenEndpoint;
 
-    public string BusinessPortalBaseUrl { get; set; } = "https://business.revolut.com";
+    /// <summary>Target Revolut Business environment (<c>production</c> or <c>sandbox</c>).</summary>
+    public string Environment { get; set; } = "production";
 
-    public string TokenEndpoint { get; set; } = "https://b2b.revolut.com/api/1.0/auth/token";
+    private bool IsSandbox => string.Equals(Environment?.Trim(), "sandbox", StringComparison.OrdinalIgnoreCase);
+
+    public string ApiBaseUrl
+    {
+        get => apiBaseUrl ?? (IsSandbox ? "https://sandbox-b2b.revolut.com/api/1.0" : "https://b2b.revolut.com/api/1.0");
+        set => apiBaseUrl = value;
+    }
+
+    public string BusinessPortalBaseUrl
+    {
+        get => businessPortalBaseUrl ?? (IsSandbox ? "https://sandbox-business.revolut.com" : "https://business.revolut.com");
+        set => businessPortalBaseUrl = value;
+    }
+
+    public string TokenEndpoint
+    {
+        get => tokenEndpoint ?? (IsSandbox ? "https://sandbox-b2b.revolut.com/api/1.0/auth/token" : "https://b2b.revolut.com/api/1.0/auth/token");
+        set => tokenEndpoint = value;
+    }
 
     public string OAuthEndpoint
     {

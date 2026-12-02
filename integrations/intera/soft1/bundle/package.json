@@ -1,7 +1,7 @@
 {
   "name": "@intera/intera-soft1-integration",
   "private": true,
-  "version": "3.2.1",
+  "version": "3.3.0",
   "scripts": {
     "build": "npm run clean && tsc -p tsconfig.json --noEmit && esbuild src/index.ts --bundle --platform=node --target=node20 --format=cjs --outfile=dist/index.js && node -e \"require('node:fs').cpSync('assets','dist/assets',{recursive:true})\"",
     "test": "npm run build && node --test test/*.test.mjs",

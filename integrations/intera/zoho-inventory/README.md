@@ -6,8 +6,8 @@ Connects INTERA to a Zoho Inventory organization via a Zoho Self Client refresh 
 | --- | --- |
 | Catalog id | `intera.zoho-inventory` |
 | Runtime id | `intera-zoho-inventory-integration` |
-| Version | 3.4.0 |
-| INTERA Core | `>=0.5.94` |
+| Version | 3.5.0 |
+| INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |
@@ -18,13 +18,11 @@ INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` for service-to-bundl
 
 | Name | Env | Kind | Required | Description |
 | --- | --- | --- | --- | --- |
-| `data_center` | `ZOHOINVENTORY__DATACENTER` | `string` | no | Zoho region (`com`, `eu`, `in`, `com.au`, `jp`, `ca`, `com.cn`, `sa`; default: `com`) |
+| `data_center` | `ZOHOINVENTORY__DATACENTER` | `enum` | yes | Zoho region (`com` default, `eu`, `in`, `com.au`, `jp`, `ca`, `com.cn`, `sa`) |
 | `organization_id` | `ZOHOINVENTORY__ORGANIZATIONID` | `string` | yes | Zoho Inventory organization ID |
 | `client_id` | `ZOHOINVENTORY__CLIENTID` | `string` | yes | Zoho API Console Self Client ID |
 | `client_secret` | `ZOHOINVENTORY__CLIENTSECRET` | `secret` | yes | Zoho API Console Self Client Secret |
 | `refresh_token` | `ZOHOINVENTORY__REFRESHTOKEN` | `secret` | yes | Refresh token minted from Self Client grant code |
-| `accounts_url` | `ZOHOINVENTORY__ACCOUNTSURL` | `string` | no | Optional Zoho Accounts host override |
-| `api_base_url` | `ZOHOINVENTORY__APIBASEURL` | `string` | no | Optional Zoho Inventory API root override |
 
 ## Connection configuration (`configSchema`)
 

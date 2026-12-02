@@ -4,6 +4,13 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [1.1.0] - 2026-12-02
+
+### Changed
+
+- Added explicit `auth_type` (`api_token` | `oauth2`, defaulting to `api_token` — whereas `intera.jira` defaults to `oauth2` to match pre-existing OAuth-only Jira installations) in `deployment.settings` with `visible_when` conditional fields so Container Settings asks only for the selected authentication mode, and made `.NET` authentication honor `Jsm:AuthType` strictly without implicit cross-mode fallback (`KKK-31`, requires Core `>=0.5.320`).
+- Kept deployment-level scoping (`service_desk_ids`, `jql_scope`) and `css@1.0.0` field mappings (`group_field`, `external_reference_field`, `customer_external_reference_field`, `ticket_custom_fields`) as optional settings while removing low-level OAuth protocol overrides (`redirect_uri`, `scopes`, `closed_statuses`).
+
 ## [1.0.0] - 2026-12-01
 
 ### Added

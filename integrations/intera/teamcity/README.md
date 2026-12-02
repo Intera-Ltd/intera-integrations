@@ -6,7 +6,7 @@ Connects INTERA to JetBrains TeamCity via personal access token authentication (
 | --- | --- |
 | Catalog id | `intera.teamcity` |
 | Runtime id | `intera-teamcity-integration` |
-| Version | 3.2.0 |
+| Version | 3.3.0 |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |
@@ -17,9 +17,6 @@ Connects INTERA to JetBrains TeamCity via personal access token authentication (
 | --- | --- | --- | --- | --- |
 | `server_url` | `TEAMCITY__SERVERURL` | `string` | yes | TeamCity server HTTPS URL (e.g. `https://teamcity.example.com`) |
 | `api_token` | `TEAMCITY__TOKEN` | `secret` | yes | TeamCity personal access token (`Project viewer` role recommended) |
-| `test_build_lookback` | `TEAMCITY__TESTBUILDLOOKBACK` | `number` | no | Recent finished builds checked per configuration for reported tests (default: `5`) |
-| `max_build_types` | `TEAMCITY__MAXBUILDTYPES` | `number` | no | Maximum build configurations read in one test-results query (default: `100`) |
-| `max_tests_per_build` | `TEAMCITY__MAXTESTSPERBUILD` | `number` | no | Maximum test occurrences fetched per build (default: `10000`) |
 
 ## Connection configuration (`configSchema`)
 

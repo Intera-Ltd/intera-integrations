@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.salesforce
 name: Salesforce
-version: '3.3.1'
+version: '3.4.0'
 runtime_id: intera-salesforce-integration
 developer:
   id: intera
@@ -38,14 +38,3 @@ deployment:
       kind: secret
       required: true
       env: SALESFORCE__CLIENTSECRET
-    - name: instance_url
-      label: Salesforce instance URL override
-      description: Optional override for the instance host returned by OAuth
-      kind: string
-      required: false
-      env: SALESFORCE__INSTANCEURL
-    - name: api_version
-      label: Salesforce REST API version
-      kind: string
-      default: 'v67.0'
-      env: SALESFORCE__APIVERSION

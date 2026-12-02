@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.business-central
 name: Microsoft Dynamics 365 Business Central
-version: '3.2.1'
+version: '3.3.0'
 runtime_id: intera-businesscentral-integration
 developer:
   id: intera
@@ -46,21 +46,3 @@ deployment:
       kind: secret
       required: true
       env: BUSINESSCENTRAL__CLIENTSECRET
-    - name: api_base_url
-      label: API base URL override
-      description: Optional override for sovereign/non-standard Business Central clouds (leave empty to derive from tenant and environment)
-      kind: string
-      required: false
-      env: BUSINESSCENTRAL__APIBASEURL
-    - name: oauth_endpoint
-      label: OAuth endpoint override
-      description: Optional Microsoft Entra ID OAuth 2.0 v2.0 endpoint override
-      kind: string
-      required: false
-      env: BUSINESSCENTRAL__OAUTHENDPOINT
-    - name: max_records_per_entity
-      label: Max records per entity
-      description: Maximum OData records fetched per entity read before in-memory query evaluation
-      kind: number
-      default: 5000
-      env: BUSINESSCENTRAL__MAXRECORDSPERENTITY

@@ -37,9 +37,13 @@ const TOP_LEVEL = ['id', 'name', 'version', 'runtime_id', 'developer', 'compatib
 const COMPATIBILITY = ['intera', 'intera_min', 'intera_max', 'integration_contract'];
 const CAPABILITIES = ['datasources', 'metrics', 'external_assets', 'widgets', 'writeback'];
 const DOCKER_KEYS = ['type', 'image', 'port', 'health_path', 'env', 'data_path', 'settings'];
-const SETTING_KEYS = ['name', 'label', 'description', 'kind', 'required', 'env', 'default'];
-const SETTING_KINDS = ['string', 'secret', 'number', 'boolean'];
+const SETTING_KEYS = ['name', 'label', 'description', 'kind', 'required', 'env', 'default', 'options', 'visible_when'];
+const SETTING_KINDS = ['string', 'secret', 'number', 'boolean', 'enum'];
+const SETTING_OPTION_KEYS = ['value', 'label'];
+const SETTING_CONDITION_KEYS = ['setting', 'equals'];
+const TEXT_LOCALES = ['en', 'ru'];
 const SETTING_NAME = /^[a-z][a-z0-9_]{0,63}$/;
+const OPTION_VALUE = /^[^\0\r\n]+$/;
 // The installation agent passes setting values through the environment of the
 // docker CLI, so these names are taken.
 const RESERVED_SETTING_ENV = /^(?:PATH|HOME|DOCKER_.*)$/;
@@ -187,17 +191,137 @@ export function checkManifest(manifest, problems, warnings, { release }) {
   checkSettings(deployment.settings, env, fail, warnings);
 }
 
+function checkLocalizedText(value, field, max, optional, fail) {
+  if (optional && (value === undefined || value === null)) return true;
+  if (typeof value === 'string') {
+    if (value.trim() === '' || value.length > max) {
+      fail(field, `must be a non-empty string of at most ${max} characters; got ${show(value)}`);
+      return false;
+    }
+    return true;
+  }
+  if (!isRecord(value)) {
+    fail(field, `must be a non-empty string of at most ${max} characters; got ${show(value)}`);
+    return false;
+  }
+  let ok = true;
+  for (const key of Object.keys(value)) {
+    if (!TEXT_LOCALES.includes(key)) {
+      fail(`${field}.${key}`, 'unknown field');
+      ok = false;
+    }
+  }
+  if (typeof value.en !== 'string' || value.en.trim() === '' || value.en.length > max) {
+    fail(`${field}.en`, `must be a non-empty string of at most ${max} characters; got ${show(value.en)}`);
+    ok = false;
+  }
+  if (value.ru !== undefined && value.ru !== null && (typeof value.ru !== 'string' || value.ru.trim() === '' || value.ru.length > max)) {
+    fail(`${field}.ru`, `must be a non-empty string of at most ${max} characters; got ${show(value.ru)}`);
+    ok = false;
+  }
+  return ok;
+}
+
+function checkSettingOptions(setting, at, fail) {
+  const raw = setting.options;
+  const field = `${at}.options`;
+  if (setting.kind !== 'enum') {
+    if (raw !== undefined) fail(field, 'only enum settings take options');
+    return null;
+  }
+  if (!Array.isArray(raw) || raw.length === 0) {
+    fail(field, `must be a non-empty list; got ${show(raw)}`);
+    return null;
+  }
+  if (raw.length > 50) {
+    fail(field, 'must have at most 50 options');
+    return null;
+  }
+  const values = [];
+  const seen = new Set();
+  raw.forEach((item, index) => {
+    const itemPath = `${field}[${index}]`;
+    if (typeof item === 'string') {
+      if (item.trim() === '' || item.length > 128 || !OPTION_VALUE.test(item)) {
+        fail(itemPath, `must be a non-empty string of at most 128 characters; got ${show(item)}`);
+        return;
+      }
+      if (seen.has(item)) {
+        fail(itemPath, `duplicates ${show(item)}`);
+        return;
+      }
+      seen.add(item);
+      values.push(item);
+      return;
+    }
+    if (!isRecord(item)) {
+      fail(itemPath, `must be a string or a mapping with value and label; got ${show(item)}`);
+      return;
+    }
+    for (const key of Object.keys(item)) if (!SETTING_OPTION_KEYS.includes(key)) fail(`${itemPath}.${key}`, 'unknown field');
+    const optVal = item.value;
+    const valOk = typeof optVal === 'string' && optVal.trim() !== '' && optVal.length <= 128 && OPTION_VALUE.test(optVal);
+    if (!valOk) fail(`${itemPath}.value`, `must be a non-empty string of at most 128 characters; got ${show(optVal)}`);
+    const labelOk = checkLocalizedText(item.label, `${itemPath}.label`, 128, false, fail);
+    if (!valOk || !labelOk) return;
+    if (seen.has(optVal)) {
+      fail(`${itemPath}.value`, `duplicates ${show(optVal)}`);
+      return;
+    }
+    seen.add(optVal);
+    values.push(optVal);
+  });
+  return values.length === raw.length ? values : null;
+}
+
 /** A setting's default has the type of its kind; a secret has none. */
-function checkSettingDefault(setting, at, fail) {
+function checkSettingDefault(setting, optionValues, at, fail) {
   const value = setting.default;
   if (value === undefined || value === null) return;
   const field = `${at}.default`;
   if (setting.kind === 'secret') fail(field, 'a secret has no default: the installation sets it');
   else if (setting.kind === 'number' && (typeof value !== 'number' || !Number.isFinite(value))) fail(field, `must be a number; got ${show(value)}`);
   else if (setting.kind === 'boolean' && typeof value !== 'boolean') fail(field, `must be true or false; got ${show(value)}`);
-  else if (setting.kind === 'string' && (typeof value !== 'string' || value.length > MAX_ENV_VALUE)) {
+  else if ((setting.kind === 'string' || setting.kind === 'enum') && (typeof value !== 'string' || value.length > MAX_ENV_VALUE)) {
     fail(field, `must be a string of at most ${MAX_ENV_VALUE} characters; got ${show(value)}`);
+  } else if (setting.kind === 'enum' && optionValues !== null && !optionValues.includes(value)) {
+    fail(field, `must be one of ${optionValues.map(show).join(', ')}; got ${show(value)}`);
   }
+}
+
+function checkSettingCondition(setting, at, fail) {
+  const raw = setting.visible_when;
+  if (raw === undefined || raw === null) return null;
+  const field = `${at}.visible_when`;
+  if (!isRecord(raw)) {
+    fail(field, `must be a mapping with setting and equals; got ${show(raw)}`);
+    return null;
+  }
+  for (const key of Object.keys(raw)) if (!SETTING_CONDITION_KEYS.includes(key)) fail(`${field}.${key}`, 'unknown field');
+  const target = raw.setting;
+  const targetOk = typeof target === 'string' && SETTING_NAME.test(target);
+  if (!targetOk) fail(`${field}.setting`, `must be a lowercase setting name; got ${show(target)}`);
+  const equals = raw.equals;
+  if (!Array.isArray(equals) || equals.length === 0) {
+    fail(`${field}.equals`, `must be a non-empty list; got ${show(equals)}`);
+    return null;
+  }
+  if (equals.length > 50) {
+    fail(`${field}.equals`, 'must have at most 50 values');
+    return null;
+  }
+  const values = [];
+  equals.forEach((item, index) => {
+    const itemPath = `${field}.equals[${index}]`;
+    const valid =
+      typeof item === 'boolean' ||
+      (typeof item === 'number' && Number.isFinite(item)) ||
+      (typeof item === 'string' && item.trim() !== '' && item.length <= MAX_ENV_VALUE);
+    if (!valid) fail(itemPath, `must be a non-empty string, number or boolean; got ${show(item)}`);
+    else if (values.includes(item)) fail(itemPath, `duplicates ${show(item)}`);
+    else values.push(item);
+  });
+  return targetOk && values.length === equals.length ? { setting: target, equals: values, path: field } : null;
 }
 
 /**
@@ -211,6 +335,7 @@ function checkSettings(settings, env, fail, warnings) {
   if (settings.length > MAX_SETTINGS) return fail('deployment.settings', `must have at most ${MAX_SETTINGS} settings`);
   const names = new Set();
   const variables = new Set(Object.keys(env));
+  const parsed = [];
   let count = 0;
   settings.forEach((setting, i) => {
     const at = `deployment.settings[${i}]`;
@@ -222,17 +347,18 @@ function checkSettings(settings, env, fail, warnings) {
       fail(`${at}.name`, `must be a lowercase key a-z 0-9 _ that starts with a letter, up to 64 characters; got ${show(name)}`);
       ok = false;
     }
-    if (typeof label !== 'string' || label.trim() === '' || label.length > 128) {
-      fail(`${at}.label`, `must be a non-empty string of at most 128 characters; got ${show(label)}`);
-      ok = false;
-    }
-    if (description !== undefined && description !== null && (typeof description !== 'string' || description.length > 500)) {
+    if (!checkLocalizedText(label, `${at}.label`, 128, false, fail)) ok = false;
+    if (description !== undefined && description !== null && typeof description === 'string' && description.length > 500) {
       fail(`${at}.description`, 'must be a string of at most 500 characters');
+    } else if (description !== undefined && description !== null && typeof description !== 'string') {
+      checkLocalizedText(description, `${at}.description`, 500, true, fail);
     }
     if (!SETTING_KINDS.includes(kind)) {
       fail(`${at}.kind`, `must be one of ${SETTING_KINDS.join(', ')}; got ${show(kind)}`);
       ok = false;
     }
+    const optionValues = SETTING_KINDS.includes(kind) ? checkSettingOptions(setting, at, fail) : null;
+    if (kind === 'enum' && optionValues === null) ok = false;
     if (required !== undefined && typeof required !== 'boolean') fail(`${at}.required`, `must be true or false; got ${show(required)}`);
     let variable = typeof name === 'string' ? name.toUpperCase() : null;
     if (setting.env !== undefined && setting.env !== null) {
@@ -249,7 +375,8 @@ function checkSettings(settings, env, fail, warnings) {
       fail(`${at}.env`, `${variable} is reserved: INTERA_SERVICE_* are set by Core`);
       variable = null;
     }
-    if (SETTING_KINDS.includes(kind)) checkSettingDefault(setting, at, fail);
+    if (SETTING_KINDS.includes(kind)) checkSettingDefault(setting, optionValues, at, fail);
+    const condition = checkSettingCondition(setting, at, fail);
     if (kind !== 'secret' && typeof name === 'string' && (SECRET_NAME.test(name) || SECRET_NAME.test(variable ?? ''))) {
       warnings.push(`${at}: ${show(name)} looks like a secret; use kind: secret so the installation stores it encrypted`);
     }
@@ -258,8 +385,48 @@ function checkSettings(settings, env, fail, warnings) {
     if (variables.has(variable)) return fail(`${at}.env`, `${variable} is already set by deployment.env or another setting`);
     names.add(name);
     variables.add(variable);
+    parsed.push({ name, kind, optionValues, condition });
     count += 1;
   });
+
+  const byName = new Map(parsed.map((entry) => [entry.name, entry]));
+  for (const entry of parsed) {
+    const cond = entry.condition;
+    if (!cond) continue;
+    if (cond.setting === entry.name) {
+      fail(`${cond.path}.setting`, 'a setting cannot depend on itself');
+      continue;
+    }
+    const target = byName.get(cond.setting);
+    if (!target) {
+      fail(`${cond.path}.setting`, `references unknown setting ${show(cond.setting)}`);
+      continue;
+    }
+    if (target.kind === 'secret') {
+      fail(`${cond.path}.setting`, `cannot depend on secret setting ${show(target.name)}`);
+      continue;
+    }
+    cond.equals.forEach((candidate, index) => {
+      const itemPath = `${cond.path}.equals[${index}]`;
+      if (target.kind === 'boolean' && typeof candidate !== 'boolean') fail(itemPath, `must be true or false; got ${show(candidate)}`);
+      else if (target.kind === 'number' && typeof candidate !== 'number') fail(itemPath, `must be a number; got ${show(candidate)}`);
+      else if (target.kind === 'string' && typeof candidate !== 'string') fail(itemPath, `must be a string; got ${show(candidate)}`);
+      else if (target.kind === 'enum' && (typeof candidate !== 'string' || !(target.optionValues ?? []).includes(candidate))) {
+        fail(itemPath, `must be one of ${(target.optionValues ?? []).map(show).join(', ')}; got ${show(candidate)}`);
+      }
+    });
+    const visited = new Set([entry.name]);
+    let cursor = target;
+    while (cursor?.condition) {
+      if (visited.has(cursor.name)) {
+        fail(`${cond.path}.setting`, `forms a visibility cycle with ${show(cursor.name)}`);
+        break;
+      }
+      visited.add(cursor.name);
+      cursor = byName.get(cursor.condition.setting);
+    }
+  }
+
   if (Object.keys(env).length + count > MAX_VARIABLES) {
     fail('deployment.settings', `env and settings together must have at most ${MAX_VARIABLES} variables`);
   }

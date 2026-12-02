@@ -5,6 +5,7 @@ using Intera.Common.Infrastructure.OAuth;
 using Intera.Common.Swagger;
 using Intera.Jira.Api.Options;
 using Microsoft.AspNetCore.Mvc;
+using Microsoft.Extensions.Options;
 using System.Net;
 using System.Text.Json.Serialization;
 
@@ -14,7 +15,9 @@ namespace Intera.Jira.Api.Controllers;
 [Route("oauth")]
 [RequireAccessToken]
 [SwaggerManualToken]
-public sealed class OAuthController(AtlassianTokenService<JiraOptions> tokens) : ControllerBase
+public sealed class OAuthController(
+    AtlassianTokenService<JiraOptions> tokens,
+    IOptionsMonitor<JiraOptions> options) : ControllerBase
 {
     [HttpGet("authorize-url")]
     public async Task<ActionResult<ApiResponse<object>>> GetAuthorizeUrlAsync(CancellationToken cancellationToken)
@@ -73,6 +76,11 @@ public sealed class OAuthController(AtlassianTokenService<JiraOptions> tokens) :
     [HttpPost("refresh")]
     public async Task<ActionResult<ApiResponse<object>>> RefreshAsync(CancellationToken cancellationToken)
     {
+        if (options.CurrentValue.UseBasicAuth)
+        {
+            return Ok(ApiResponse<object>.Success(new { status = "basic_auth" }));
+        }
+
         try
         {
             await tokens.RefreshAsync(cancellationToken).ConfigureAwait(false);
@@ -85,8 +93,26 @@ public sealed class OAuthController(AtlassianTokenService<JiraOptions> tokens) :
     }
 
     [HttpGet("status")]
-    public async Task<ActionResult<AtlassianOAuthStatus>> StatusAsync(CancellationToken cancellationToken) =>
-        Ok(await tokens.GetStatusAsync(cancellationToken).ConfigureAwait(false));
+    public async Task<ActionResult<AtlassianOAuthStatus>> StatusAsync(CancellationToken cancellationToken)
+    {
+        var current = options.CurrentValue;
+        if (current.UseBasicAuth)
+        {
+            var configured = current.HasBasicAuth;
+            return Ok(new AtlassianOAuthStatus(
+                Configured: configured,
+                HasAccessToken: configured,
+                HasRefreshToken: false,
+                AccessTokenExpiresAt: null,
+                UpdatedAt: null,
+                Scope: "basic",
+                RedirectUri: string.Empty,
+                RedirectUriSource: "basic",
+                AuthMode: "basic"));
+        }
+
+        return Ok(await tokens.GetStatusAsync(cancellationToken, current.HasOAuthClient ? "oauth" : "none").ConfigureAwait(false));
+    }
 
     public sealed record RedirectUriRegistration([property: JsonPropertyName("redirect_uri")] string? RedirectUri);
 

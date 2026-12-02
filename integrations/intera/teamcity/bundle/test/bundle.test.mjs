@@ -46,7 +46,7 @@ const buildTypes = () => bundle.dataSources.find((s) => s.id === 'teamcity_build
 describe('teamcity bundle contract', () => {
   it('exports manifest with empty configSchema, copied icon asset, 2 dataSources, getDataSources, and testConnection', () => {
     assert.equal(bundle.manifest.id, 'intera-teamcity-integration');
-    assert.equal(bundle.manifest.version, '3.2.1');
+    assert.equal(bundle.manifest.version, '3.3.0');
     assert.equal(bundle.manifest.requires.core, '>=0.5.94');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.equal(bundle.manifest.iconFile, 'assets/icon.svg');

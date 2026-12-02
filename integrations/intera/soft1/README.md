@@ -6,7 +6,7 @@ Connects INTERA to EntersoftOne Soft1 ERP via the `s1services` Web Service Conne
 | --- | --- |
 | Catalog id | `intera.soft1` |
 | Runtime id | `intera-soft1-integration` |
-| Version | 3.2.0 |
+| Version | 3.3.0 |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |
@@ -21,10 +21,6 @@ Connects INTERA to EntersoftOne Soft1 ERP via the `s1services` Web Service Conne
 | `app_id` | `SOFT1__APPID` | `string` | yes | Registered Soft1 `appId` |
 | `company` | `SOFT1__COMPANY` | `string` | no | Optional company code when multiple companies are permitted |
 | `branch` | `SOFT1__BRANCH` | `string` | no | Optional branch code |
-| `module` | `SOFT1__MODULE` | `string` | no | Optional module code |
-| `ref_id` | `SOFT1__REFID` | `string` | no | Optional reference ID |
-| `default_fiscal_years` | `SOFT1__DEFAULTFISCALYEARS` | `number` | no | Default fiscal years read without a date range (default: `2`) |
-| `max_fiscal_years` | `SOFT1__MAXFISCALYEARS` | `number` | no | Maximum fiscal years per query (default: `5`) |
 
 ## Connection configuration (`configSchema`)
 

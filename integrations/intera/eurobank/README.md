@@ -6,7 +6,8 @@ Connects INTERA to Eurobank Cyprus B2B / Open Banking v2 via OAuth 2.0 Authoriza
 | --- | --- |
 | Catalog id | `intera.eurobank` |
 | Runtime id | `intera-eurobank-integration` |
-| Version | 3.2.0 |
+| Version | 3.3.0 |
+| INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`, `data_path: /app/App_Data`) |
@@ -17,14 +18,11 @@ Connects INTERA to Eurobank Cyprus B2B / Open Banking v2 via OAuth 2.0 Authoriza
 | --- | --- | --- | --- | --- |
 | `client_id` | `EUROBANK__CLIENTID` | `string` | yes | Eurobank Developer Portal application Client ID |
 | `client_secret` | `EUROBANK__CLIENTSECRET` | `secret` | yes | Eurobank Developer Portal application Client Secret |
-| `api_base_url` | `EUROBANK__APIBASEURL` | `string` | no | Resource API base URL (`https://apis.hellenicbank.com/v2/b2b` by default) |
-| `auth_base_url` | `EUROBANK__AUTHBASEURL` | `string` | no | OAuth 2.0 server base URL (`https://oauth.hellenicbank.com` by default) |
-| `scope` | `EUROBANK__SCOPE` | `string` | no | Comma-separated Eurobank v2 OAuth scopes |
-| `redirect_uri` | `EUROBANK__REDIRECTURI` | `string` | no | Optional redirect URI override (leave empty to relay OAuth redirects automatically through INTERA Core's webhook address) |
-| `client_certificate_pem` | `EUROBANK__CLIENTCERTIFICATEPEM` | `secret` | no | PEM-encoded mTLS client certificate issued by the bank (mandatory in production, optional in sandbox) |
-| `client_private_key_pem` | `EUROBANK__CLIENTPRIVATEKEYPEM` | `secret` | no | PEM-encoded private key matching `client_certificate_pem` |
-| `client_certificate_pfx_base64` | `EUROBANK__CLIENTCERTIFICATEPFXBASE64` | `secret` | no | Alternative compact Base64-encoded PKCS#12 (`.pfx`) bundle when under 4096 characters |
-| `client_certificate_password` | `EUROBANK__CLIENTCERTIFICATEPASSWORD` | `secret` | no | Password for encrypted PKCS#12 bundle or private key |
+| `mtls_mode` | `EUROBANK__MTLSMODE` | `enum` | yes | `pem`, `pfx`, or `none` (sandbox only) |
+| `client_certificate_pem` | `EUROBANK__CLIENTCERTIFICATEPEM` | `secret` | when `pem` | PEM-encoded mTLS client certificate issued by the bank |
+| `client_private_key_pem` | `EUROBANK__CLIENTPRIVATEKEYPEM` | `secret` | when `pem` | PEM-encoded private key matching `client_certificate_pem` |
+| `client_certificate_pfx_base64` | `EUROBANK__CLIENTCERTIFICATEPFXBASE64` | `secret` | when `pfx` | Base64-encoded PKCS#12 (`.pfx`) bundle |
+| `client_certificate_password` | `EUROBANK__CLIENTCERTIFICATEPASSWORD` | `secret` | no | Optional password for encrypted PEM key or `.pfx` bundle (shown for `pem` and `pfx`) |
 
 ## Connection configuration (`configSchema`)
 

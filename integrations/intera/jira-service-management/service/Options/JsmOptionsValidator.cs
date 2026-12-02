@@ -13,39 +13,82 @@ public sealed class JsmOptionsValidator : IValidateOptions<JsmOptions>
 
         var failures = new List<string>();
 
+        var mode = JsmOptions.NormalizeAuthType(options.AuthType);
         var hasClientId = !string.IsNullOrWhiteSpace(options.ClientId);
         var hasClientSecret = !string.IsNullOrWhiteSpace(options.ClientSecret);
-        if (hasClientId != hasClientSecret)
-        {
-            failures.Add("Jsm:ClientId and Jsm:ClientSecret must both be configured together for OAuth 2.0.");
-        }
-
         var hasEmail = !string.IsNullOrWhiteSpace(options.Email);
         var hasApiToken = !string.IsNullOrWhiteSpace(options.ApiToken);
-        if (hasEmail != hasApiToken)
-        {
-            failures.Add("Jsm:Email and Jsm:ApiToken must both be configured together for Basic authentication.");
-        }
 
-        if (hasEmail || hasApiToken)
+        if (mode == JsmOptions.ApiTokenAuthType)
         {
+            if (!hasEmail)
+            {
+                failures.Add("Jsm:Email must be configured when Jsm:AuthType is api_token.");
+            }
+
+            if (!hasApiToken)
+            {
+                failures.Add("Jsm:ApiToken must be configured when Jsm:AuthType is api_token.");
+            }
+
             if (string.IsNullOrWhiteSpace(options.SiteUrl))
             {
-                failures.Add("Jsm:SiteUrl must be configured as an https:// Jira site URL when using Basic authentication.");
+                failures.Add("Jsm:SiteUrl must be configured as an https:// Jira site URL when Jsm:AuthType is api_token.");
             }
             else
             {
                 ValidateHttpsUrl(options.SiteUrl.Trim(), "Jsm:SiteUrl", failures);
             }
         }
-        else if (!string.IsNullOrWhiteSpace(options.SiteUrl))
+        else if (mode == JsmOptions.OAuth2AuthType)
         {
-            var site = options.SiteUrl.Trim();
-            if (site.Contains("://", StringComparison.Ordinal)
-                || site.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
-                || site.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
+            if (!hasClientId)
             {
-                ValidateHttpsUrl(site, "Jsm:SiteUrl", failures);
+                failures.Add("Jsm:ClientId must be configured when Jsm:AuthType is oauth2.");
+            }
+
+            if (!hasClientSecret)
+            {
+                failures.Add("Jsm:ClientSecret must be configured when Jsm:AuthType is oauth2.");
+            }
+
+            ValidateOptionalSiteUrl(options.SiteUrl, failures);
+        }
+        else if (mode is not null)
+        {
+            failures.Add($"Jsm:AuthType must be '{JsmOptions.ApiTokenAuthType}' or '{JsmOptions.OAuth2AuthType}'.");
+        }
+        else
+        {
+            if (hasClientId != hasClientSecret)
+            {
+                failures.Add("Jsm:ClientId and Jsm:ClientSecret must both be configured together for OAuth 2.0.");
+            }
+
+            if (hasEmail != hasApiToken)
+            {
+                failures.Add("Jsm:Email and Jsm:ApiToken must both be configured together for Basic authentication.");
+            }
+
+            if (hasEmail || hasApiToken)
+            {
+                if (string.IsNullOrWhiteSpace(options.SiteUrl))
+                {
+                    failures.Add("Jsm:SiteUrl must be configured as an https:// Jira site URL when using Basic authentication.");
+                }
+                else
+                {
+                    ValidateHttpsUrl(options.SiteUrl.Trim(), "Jsm:SiteUrl", failures);
+                }
+            }
+            else
+            {
+                ValidateOptionalSiteUrl(options.SiteUrl, failures);
+            }
+
+            if (!options.HasBasicAuth && !options.HasOAuthClient && failures.Count == 0)
+            {
+                failures.Add("Configure either API Token authentication (Jsm:SiteUrl, Jsm:Email, Jsm:ApiToken) or Atlassian OAuth 2.0 (Jsm:ClientId, Jsm:ClientSecret).");
             }
         }
 
@@ -84,6 +127,22 @@ public sealed class JsmOptionsValidator : IValidateOptions<JsmOptions>
         return failures.Count == 0
             ? ValidateOptionsResult.Success
             : ValidateOptionsResult.Fail(failures);
+    }
+
+    private static void ValidateOptionalSiteUrl(string? rawSiteUrl, List<string> failures)
+    {
+        if (string.IsNullOrWhiteSpace(rawSiteUrl))
+        {
+            return;
+        }
+
+        var site = rawSiteUrl.Trim();
+        if (site.Contains("://", StringComparison.Ordinal)
+            || site.StartsWith("http:", StringComparison.OrdinalIgnoreCase)
+            || site.StartsWith("https:", StringComparison.OrdinalIgnoreCase))
+        {
+            ValidateHttpsUrl(site, "Jsm:SiteUrl", failures);
+        }
     }
 
     private static void ValidateHttpsUrl(string? url, string settingName, List<string> failures)

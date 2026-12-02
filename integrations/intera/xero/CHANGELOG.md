@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.5.0] - 2026-12-02
+
+### Changed
+
+- Simplified container settings (`deployment.settings`) to `client_id` and `client_secret`, removing duplicate `tenant_id` (already configured per connection via `configSchema.tenantId`) and low-level `redirect_uri` / `scopes` overrides.
+
 ## [3.4.1] - 2026-12-01
 
 ### Changed
