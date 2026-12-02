@@ -3,7 +3,7 @@ import type { IOAuthStatus, ITestConnectionContext, ITestConnectionResult } from
 import type { JiraClient } from './jira-client';
 
 export function isSignedIn(status: IOAuthStatus): boolean {
-  return status.has_access_token || status.has_refresh_token;
+  return status.auth_mode === 'basic' || status.has_access_token || status.has_refresh_token;
 }
 
 export async function resolvePendingAuthorization(
@@ -13,7 +13,8 @@ export async function resolvePendingAuthorization(
 ): Promise<ITestConnectionResult> {
   if (!status.configured) {
     throw new Error(
-      'Intera.Jira.Api has no Atlassian OAuth client configured: set JIRA__CLIENTID and JIRA__CLIENTSECRET in the container settings and redeploy.',
+      'Intera.Jira.Api has no credentials configured: set either API Token authentication ' +
+        '(site_url, email, api_token) or Atlassian OAuth 2.0 (client_id, client_secret) in Container Settings and redeploy.',
     );
   }
 

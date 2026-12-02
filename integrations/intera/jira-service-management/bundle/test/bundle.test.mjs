@@ -43,8 +43,8 @@ const tickets = () => bundle.dataSources.find((s) => s.id === 'jsm_tickets');
 describe('jira-service-management bundle contract', () => {
   it('exports manifest, dataSources, getDataSources, provisionInstance, testConnection, and webhook hooks', () => {
     assert.equal(bundle.manifest.id, 'intera-jira-service-management-integration');
-    assert.equal(bundle.manifest.version, '1.0.0');
-    assert.equal(bundle.manifest.requires.core, '>=0.5.177');
+    assert.equal(bundle.manifest.version, '1.0.1');
+    assert.equal(bundle.manifest.requires.core, '>=0.5.316');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.capabilities, ['datasource', 'webhook']);
     assert.deepEqual(

@@ -33,11 +33,31 @@ if (deployment?.type !== 'docker') {
 const name = `smoke-${process.pid}`;
 const FAKE = { string: 'smoke-test', secret: 'smoke-test', number: 0, boolean: false };
 const URL_SETTING = /(?:^|_)(?:url|uri)$/i;
+const firstOptionValue = (setting) => {
+  const first = setting.options?.[0];
+  return typeof first === 'string' ? first : first?.value ?? 'smoke-test';
+};
 const fakeSettingValue = (setting) => {
+  if (setting.kind === 'enum') {
+    return firstOptionValue(setting);
+  }
   if (setting.kind === 'string' && URL_SETTING.test(setting.name ?? '')) {
     return 'https://smoke-test.example.com';
   }
   return FAKE[setting.kind];
+};
+
+const isSettingVisible = (setting, allSettings, resolvedValues, visited = new Set()) => {
+  const condition = setting.visible_when;
+  if (!condition) return true;
+  if (visited.has(setting.name)) return false;
+  const target = allSettings.find((s) => s.name === condition.setting);
+  if (!target || target.kind === 'secret') return false;
+  const nextVisited = new Set(visited);
+  nextVisited.add(setting.name);
+  if (!isSettingVisible(target, allSettings, resolvedValues, nextVisited)) return false;
+  const effective = resolvedValues.has(target.name) ? resolvedValues.get(target.name) : target.default;
+  return effective !== undefined && effective !== null && (condition.equals ?? []).includes(effective);
 };
 
 const serviceToken = crypto.randomBytes(32).toString('base64url');
@@ -47,8 +67,13 @@ const platformSecrets = {
   ...(dataKey !== null ? { INTERA_SERVICE_DATA_KEY: dataKey } : {}),
 };
 
-const requiredWithoutDefault = (deployment.settings ?? []).filter(
-  (s) => s.required === true && s.default === undefined,
+const declaredSettings = deployment.settings ?? [];
+const defaultResolved = new Map();
+for (const s of declaredSettings) {
+  if (s.default !== undefined) defaultResolved.set(s.name, s.default);
+}
+const requiredWithoutDefault = declaredSettings.filter(
+  (s) => s.required === true && s.default === undefined && isSettingVisible(s, declaredSettings, defaultResolved),
 );
 if (requiredWithoutDefault.length > 0) {
   const missingName = `${name}-missing`;
@@ -78,9 +103,18 @@ if (requiredWithoutDefault.length > 0) {
 }
 
 const variables = { ...(deployment.env ?? {}), ...platformSecrets };
-for (const setting of deployment.settings ?? []) {
-  if (setting.default === undefined && setting.required !== true) continue;
-  const value = setting.default ?? fakeSettingValue(setting);
+const smokeResolved = new Map();
+for (const setting of declaredSettings) {
+  if (setting.default !== undefined) {
+    smokeResolved.set(setting.name, setting.default);
+  } else if (setting.required === true) {
+    smokeResolved.set(setting.name, fakeSettingValue(setting));
+  }
+}
+for (const setting of declaredSettings) {
+  if (!isSettingVisible(setting, declaredSettings, smokeResolved)) continue;
+  if (!smokeResolved.has(setting.name)) continue;
+  const value = smokeResolved.get(setting.name);
   variables[setting.env ?? setting.name.toUpperCase()] = String(value);
 }
 const env = Object.entries(variables).flatMap(([key, value]) => ['-e', `${key}=${value}`]);

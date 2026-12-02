@@ -6,8 +6,8 @@ Connects INTERA to Jira Service Management Cloud (`/rest/servicedeskapi/*` and `
 | --- | --- |
 | Catalog id | `intera.jira-service-management` |
 | Runtime id | `intera-jira-service-management-integration` |
-| Version | 1.0.0 |
-| INTERA Core | `>=0.5.177` |
+| Version | 1.0.1 |
+| INTERA Core | `>=0.5.316` |
 | Integration Contract | 2 |
 | Provides | `css@1.0.0` |
 | License | Apache-2.0 |
@@ -15,24 +15,17 @@ Connects INTERA to Jira Service Management Cloud (`/rest/servicedeskapi/*` and `
 
 ## Container settings (`deployment.settings`)
 
-INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` and `INTERA_SERVICE_DATA_KEY` (plus a persistent volume mounted at `/app/App_Data`). Configure **either** Basic authentication (`site_url`, `email`, `api_token`) **or** Atlassian OAuth 2.0 (`client_id`, `client_secret`).
+INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` and `INTERA_SERVICE_DATA_KEY` (plus a persistent volume mounted at `/app/App_Data`). Select `auth_type` to display and require only the credentials for the chosen authentication mode.
 
 | Name | Env | Kind | Required | Description |
 | --- | --- | --- | --- | --- |
-| `site_url` | `JSM__SITEURL` | `string` | no | Jira Cloud site URL (required for Basic auth; optional default site URL / Cloud ID for OAuth 2.0) |
-| `email` | `JSM__EMAIL` | `string` | no | Atlassian account email for Basic authentication |
-| `api_token` | `JSM__APITOKEN` | `secret` | no | Atlassian API token for Basic authentication |
-| `client_id` | `JSM__CLIENTID` | `string` | no | Atlassian 3LO app Client ID |
-| `client_secret` | `JSM__CLIENTSECRET` | `secret` | no | Atlassian 3LO app Client Secret |
-| `redirect_uri` | `JSM__REDIRECTURI` | `string` | no | Optional OAuth callback URL override |
-| `service_desk_ids` | `JSM__SERVICEDESKIDS` | `string` | no | Comma-separated Service Desk IDs or project keys restricting all reads |
-| `jql_scope` | `JSM__JQLSCOPE` | `string` | no | Deployment-wide JQL restriction |
-| `group_field` | `JSM__GROUPFIELD` | `string` | no | Custom field ID or name mapped to `tickets.group_id` |
-| `external_reference_field` | `JSM__EXTERNALREFERENCEFIELD` | `string` | no | Custom field ID or name mapped to `tickets.external_reference` |
-| `customer_external_reference_field` | `JSM__CUSTOMEREXTERNALREFERENCEFIELD` | `string` | no | Organization detail field mapped to `organizations.external_reference` |
+| `auth_type` | `JSM__AUTHTYPE` | `enum` | yes | `api_token` (`API Token (Basic Auth)`, default) or `oauth2` (`Atlassian OAuth 2.0 (3LO)`) |
+| `site_url` | `JSM__SITEURL` | `string` | when `api_token` | Jira Cloud site URL (e.g. `https://acme.atlassian.net`) |
+| `email` | `JSM__EMAIL` | `string` | when `api_token` | Atlassian account email for API token authentication |
+| `api_token` | `JSM__APITOKEN` | `secret` | when `api_token` | Atlassian API token |
+| `client_id` | `JSM__CLIENTID` | `string` | when `oauth2` | Atlassian 3LO app Client ID |
+| `client_secret` | `JSM__CLIENTSECRET` | `secret` | when `oauth2` | Atlassian 3LO app Client Secret |
 | `ticket_custom_fields` | `JSM__TICKETCUSTOMFIELDS` | `string` | no | Custom fields exposed on `jsm_tickets` (`*` or comma-separated IDs/names) |
-| `closed_statuses` | `JSM__CLOSEDSTATUSES` | `string` | no | Status names normalized to `closed` (default: `Closed, Canceled, Cancelled, Declined`) |
-| `scopes` | `JSM__SCOPES` | `string` | no | Optional override for Atlassian OAuth scopes |
 
 ## Connection configuration (`configSchema`)
 

@@ -42,8 +42,13 @@ public sealed class JsmClient(
 
     public Task<IReadOnlyList<JsmSite>> GetSitesAsync(CancellationToken cancellationToken)
     {
-        if (Options.HasBasicAuth)
+        if (Options.UseBasicAuth)
         {
+            if (!Options.HasBasicAuth)
+            {
+                throw NotConfigured();
+            }
+
             var siteUri = HttpsUriValidator.RequireHttpsOrLoopback(Options.SiteUrl.Trim(), "Jsm:SiteUrl");
             var cleanUrl = siteUri.AbsoluteUri.TrimEnd('/');
             IReadOnlyList<JsmSite> single = [new JsmSite(siteUri.Host.ToLowerInvariant(), cleanUrl, siteUri.Host, ["basic"], DirectSiteUrl: true)];
@@ -397,8 +402,8 @@ public sealed class JsmClient(
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var useBasic = Options.HasBasicAuth;
-            if (!useBasic && !Options.HasOAuthClient)
+            var useBasic = Options.UseBasicAuth;
+            if (useBasic ? !Options.HasBasicAuth : !Options.HasOAuthClient)
             {
                 throw NotConfigured();
             }
@@ -531,7 +536,7 @@ public sealed class JsmClient(
 
     private string AuthCacheKey()
     {
-        if (!Options.HasBasicAuth)
+        if (!Options.UseBasicAuth)
         {
             return $"oauth:{tokens.GrantVersion}";
         }

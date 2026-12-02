@@ -6,7 +6,8 @@ Connects INTERA to Revolut Business via OAuth 2.0 with RSA JWT client assertions
 | --- | --- |
 | Catalog id | `intera.revolut` |
 | Runtime id | `intera-revolut-integration` |
-| Version | 3.5.0 |
+| Version | 3.5.2 |
+| INTERA Core | `>=0.5.316` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`, `data_path: /app/App_Data`) |
@@ -15,14 +16,10 @@ Connects INTERA to Revolut Business via OAuth 2.0 with RSA JWT client assertions
 
 | Name | Env | Kind | Required | Description |
 | --- | --- | --- | --- | --- |
+| `environment` | `REVOLUT__ENVIRONMENT` | `enum` | yes | `production` (default) or `sandbox` |
 | `client_id` | `REVOLUT__CLIENTID` | `string` | yes | Revolut OAuth Client ID |
 | `private_key_pem` | `REVOLUT__PRIVATEKEYPEM` | `secret` | yes | PEM-encoded RSA private key whose public certificate is uploaded in Revolut Business API settings |
 | `client_assertion_issuer` | `REVOLUT__CLIENTASSERTIONISSUER` | `string` | yes | Domain of your Redirect URI (without scheme), as required by Revolut JWT client assertions |
-| `api_base_url` | `REVOLUT__APIBASEURL` | `string` | no | Revolut Business API base URL (`https://b2b.revolut.com/api/1.0` by default) |
-| `business_portal_base_url` | `REVOLUT__BUSINESSPORTALBASEURL` | `string` | no | Revolut Business portal base URL (`https://business.revolut.com` by default) |
-| `oauth_endpoint` | `REVOLUT__OAUTHENDPOINT` | `string` | no | OAuth token endpoint (`https://b2b.revolut.com/api/1.0/auth/token` by default) |
-| `redirect_uri` | `REVOLUT__REDIRECTURI` | `string` | no | Optional redirect URI override (leave empty to relay OAuth redirects automatically through INTERA Core's webhook address) |
-| `transactions_lookback_days` | `REVOLUT__TRANSACTIONSLOOKBACKDAYS` | `number` | no | Lookback window in days when no lower `created_at` filter is set (`90` by default) |
 
 ## Connection configuration (`configSchema`)
 

@@ -2,12 +2,12 @@
 # Reference: docs/manifest-reference.md
 id: intera.eurobank
 name: Eurobank
-version: '3.2.1'
+version: '3.2.2'
 runtime_id: intera-eurobank-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.94'
+  intera_min: '0.5.316'
   integration_contract: 2
 categories: [banking, payment]
 roles: [financial, telecom, shipmanagement, logistics, manufacturing, marketplaces, farming, b2b]
@@ -33,48 +33,50 @@ deployment:
       kind: secret
       required: true
       env: EUROBANK__CLIENTSECRET
-    - name: api_base_url
-      label: Eurobank B2B API Base URL
-      kind: string
-      default: 'https://apis.hellenicbank.com/v2/b2b'
-      env: EUROBANK__APIBASEURL
-    - name: auth_base_url
-      label: Eurobank OAuth Base URL
-      kind: string
-      default: 'https://oauth.hellenicbank.com'
-      env: EUROBANK__AUTHBASEURL
-    - name: scope
-      label: OAuth Scopes
-      description: Comma-separated Eurobank v2 OAuth scopes
-      kind: string
-      default: 'v2.b2b.get.accounts,v2.b2b.get.account.details,v2.b2b.get.account.transactions'
-      env: EUROBANK__SCOPE
-    - name: redirect_uri
-      label: OAuth Redirect URI override
-      description: Leave empty to relay OAuth redirects automatically through INTERA Core's webhook address
-      kind: string
-      required: false
-      env: EUROBANK__REDIRECTURI
+    - name: mtls_mode
+      label: mTLS Client Certificate format
+      description: Bank-issued mTLS certificate format (mandatory in production, None in sandbox)
+      kind: enum
+      required: true
+      default: 'pem'
+      env: EUROBANK__MTLSMODE
+      options:
+        - { value: pem, label: 'PEM Certificate + Private Key' }
+        - { value: pfx, label: 'PKCS#12 (.pfx Base64)' }
+        - { value: none, label: 'None (Sandbox only)' }
     - name: client_certificate_pem
       label: mTLS Client Certificate (PEM)
-      description: PEM-encoded mTLS client certificate issued by the bank (mandatory in production, optional in sandbox)
+      description: PEM-encoded mTLS client certificate issued by the bank
       kind: secret
-      required: false
+      required: true
       env: EUROBANK__CLIENTCERTIFICATEPEM
+      visible_when:
+        setting: mtls_mode
+        equals: [pem]
     - name: client_private_key_pem
       label: mTLS Client Private Key (PEM)
-      description: PEM-encoded private key matching client_certificate_pem
+      description: PEM-encoded private key matching the mTLS client certificate
       kind: secret
-      required: false
+      required: true
       env: EUROBANK__CLIENTPRIVATEKEYPEM
+      visible_when:
+        setting: mtls_mode
+        equals: [pem]
     - name: client_certificate_pfx_base64
       label: mTLS Client Certificate (.pfx Base64)
-      description: Alternative compact Base64-encoded PKCS#12 (.pfx) bundle when under 4096 characters
+      description: Base64-encoded PKCS#12 (.pfx) bundle
       kind: secret
-      required: false
+      required: true
       env: EUROBANK__CLIENTCERTIFICATEPFXBASE64
+      visible_when:
+        setting: mtls_mode
+        equals: [pfx]
     - name: client_certificate_password
-      label: mTLS Client Certificate Password
+      label: mTLS Certificate / Private Key Password
+      description: Optional password for an encrypted PEM private key or PKCS#12 (.pfx) bundle
       kind: secret
       required: false
       env: EUROBANK__CLIENTCERTIFICATEPASSWORD
+      visible_when:
+        setting: mtls_mode
+        equals: [pem, pfx]

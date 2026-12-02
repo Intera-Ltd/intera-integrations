@@ -2,12 +2,12 @@
 # Reference: docs/manifest-reference.md
 id: intera.zoho-inventory
 name: Zoho Inventory
-version: '3.4.1'
+version: '3.4.2'
 runtime_id: intera-zoho-inventory-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.94'
+  intera_min: '0.5.316'
   integration_contract: 2
 categories: [erp, sales-support, logistics]
 roles: [logistics, manufacturing, marketplaces, financial]
@@ -24,10 +24,20 @@ deployment:
   settings:
     - name: data_center
       label: Zoho Data Center
-      description: Domain suffix of your Zoho organization (com, eu, in, com.au, jp, ca, com.cn, sa)
-      kind: string
+      description: Region of your Zoho Inventory organization
+      kind: enum
+      required: true
       default: 'com'
       env: ZOHOINVENTORY__DATACENTER
+      options:
+        - { value: com, label: 'United States / Global (.com)' }
+        - { value: eu, label: 'Europe (.eu)' }
+        - { value: in, label: 'India (.in)' }
+        - { value: com.au, label: 'Australia (.com.au)' }
+        - { value: jp, label: 'Japan (.jp)' }
+        - { value: ca, label: 'Canada (.ca)' }
+        - { value: com.cn, label: 'China (.com.cn)' }
+        - { value: sa, label: 'Saudi Arabia (.sa)' }
     - name: organization_id
       label: Zoho Organization ID
       kind: string
@@ -48,13 +58,3 @@ deployment:
       kind: secret
       required: true
       env: ZOHOINVENTORY__REFRESHTOKEN
-    - name: accounts_url
-      label: Zoho Accounts URL override
-      kind: string
-      required: false
-      env: ZOHOINVENTORY__ACCOUNTSURL
-    - name: api_base_url
-      label: Zoho Inventory API URL override
-      kind: string
-      required: false
-      env: ZOHOINVENTORY__APIBASEURL

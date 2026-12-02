@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.soft1
 name: EntersoftOne Soft1
-version: '3.2.1'
+version: '3.2.2'
 runtime_id: intera-soft1-integration
 developer:
   id: intera
@@ -57,27 +57,3 @@ deployment:
       kind: string
       required: false
       env: SOFT1__BRANCH
-    - name: module
-      label: Module code
-      description: Optional Soft1 module code for authentication
-      kind: string
-      required: false
-      env: SOFT1__MODULE
-    - name: ref_id
-      label: Reference ID
-      description: Optional Soft1 reference ID for authentication
-      kind: string
-      required: false
-      env: SOFT1__REFID
-    - name: default_fiscal_years
-      label: Default fiscal years
-      description: Fiscal years read when a query does not specify a date range
-      kind: number
-      default: 2
-      env: SOFT1__DEFAULTFISCALYEARS
-    - name: max_fiscal_years
-      label: Max fiscal years
-      description: Maximum fiscal years a single query may span
-      kind: number
-      default: 5
-      env: SOFT1__MAXFISCALYEARS

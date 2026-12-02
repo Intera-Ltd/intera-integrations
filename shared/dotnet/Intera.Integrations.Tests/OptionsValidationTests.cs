@@ -179,6 +179,7 @@ public sealed class OptionsValidationTests
         }).Failed);
 
         var jsmValidator = new JsmOptionsValidator();
+        Assert.True(jsmValidator.Validate(null, new JsmOptions()).Failed);
         Assert.True(jsmValidator.Validate(null, new JsmOptions { ClientId = "only-id" }).Failed);
         Assert.True(jsmValidator.Validate(null, new JsmOptions { Email = "agent@example.com" }).Failed);
         Assert.True(jsmValidator.Validate(null, new JsmOptions { Email = "agent@example.com", ApiToken = "tok" }).Failed);
@@ -190,10 +191,16 @@ public sealed class OptionsValidationTests
         }).Failed);
         Assert.True(jsmValidator.Validate(null, new JsmOptions
         {
+            SiteUrl = "https://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok",
             OAuthTokenFilePath = "App_Data/../secret.json"
         }).Failed);
         Assert.True(jsmValidator.Validate(null, new JsmOptions
         {
+            SiteUrl = "https://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok",
             JqlScope = "project = SUP ORDER BY created DESC"
         }).Failed);
     }
@@ -206,6 +213,13 @@ public sealed class OptionsValidationTests
             ClientId = "id",
             ClientSecret = "sec",
             SiteUrl = "11223344-5566-7788-99aa-bbccddeeff00"
+        }).Succeeded);
+        Assert.True(new JiraOptionsValidator().Validate(null, new JiraOptions
+        {
+            AuthType = "api_token",
+            SiteUrl = "https://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok"
         }).Succeeded);
 
         Assert.True(new XeroOptionsValidator().Validate(null, new XeroOptions
@@ -278,19 +292,165 @@ public sealed class OptionsValidationTests
             Token = "tok"
         }).Succeeded);
 
-        Assert.True(new JsmOptionsValidator().Validate(null, new JsmOptions()).Succeeded);
         Assert.True(new JsmOptionsValidator().Validate(null, new JsmOptions
         {
+            AuthType = "api_token",
             SiteUrl = "https://acme.atlassian.net",
             Email = "agent@example.com",
             ApiToken = "tok"
         }).Succeeded);
         Assert.True(new JsmOptionsValidator().Validate(null, new JsmOptions
         {
+            AuthType = "oauth2",
             ClientId = "id",
             ClientSecret = "sec",
             SiteUrl = "11223344-5566-7788-99aa-bbccddeeff00"
         }).Succeeded);
+    }
+
+    [Fact]
+    public void SelectorValidators_EnforceAuthTypeMtlsModeAndEnvironmentOptions()
+    {
+        var jsmValidator = new JsmOptionsValidator();
+        Assert.True(jsmValidator.Validate(null, new JsmOptions
+        {
+            AuthType = "api_token",
+            ClientId = "id",
+            ClientSecret = "sec"
+        }).Failed);
+        Assert.True(jsmValidator.Validate(null, new JsmOptions
+        {
+            AuthType = "oauth2",
+            SiteUrl = "https://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok"
+        }).Failed);
+        Assert.True(jsmValidator.Validate(null, new JsmOptions
+        {
+            AuthType = "saml",
+            SiteUrl = "https://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok"
+        }).Failed);
+
+        var jsmDualWithApiTokenSelected = new JsmOptions
+        {
+            AuthType = "api_token",
+            SiteUrl = "https://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok",
+            ClientId = "id",
+            ClientSecret = "sec"
+        };
+        Assert.True(jsmDualWithApiTokenSelected.UseBasicAuth);
+        Assert.True(jsmDualWithApiTokenSelected.IsConfigured);
+
+        var jsmDualWithOAuthSelected = new JsmOptions
+        {
+            AuthType = "oauth2",
+            SiteUrl = "https://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok",
+            ClientId = "id",
+            ClientSecret = "sec"
+        };
+        Assert.False(jsmDualWithOAuthSelected.UseBasicAuth);
+        Assert.True(jsmDualWithOAuthSelected.IsConfigured);
+
+        var jiraValidator = new JiraOptionsValidator();
+        Assert.True(jiraValidator.Validate(null, new JiraOptions
+        {
+            AuthType = "api_token",
+            ClientId = "id",
+            ClientSecret = "sec"
+        }).Failed);
+        Assert.True(jiraValidator.Validate(null, new JiraOptions
+        {
+            AuthType = "oauth2",
+            SiteUrl = "https://acme.atlassian.net",
+            Email = "agent@example.com",
+            ApiToken = "tok"
+        }).Failed);
+        Assert.True(jiraValidator.Validate(null, new JiraOptions
+        {
+            AuthType = "invalid",
+            ClientId = "id",
+            ClientSecret = "sec"
+        }).Failed);
+
+        var eurobankValidator = new EurobankOptionsValidator();
+        Assert.True(eurobankValidator.Validate(null, new EurobankOptions
+        {
+            ClientId = "id",
+            ClientSecret = "sec",
+            MtlsMode = "pem"
+        }).Failed);
+        Assert.True(eurobankValidator.Validate(null, new EurobankOptions
+        {
+            ClientId = "id",
+            ClientSecret = "sec",
+            MtlsMode = "pfx"
+        }).Failed);
+        Assert.True(eurobankValidator.Validate(null, new EurobankOptions
+        {
+            ClientId = "id",
+            ClientSecret = "sec",
+            MtlsMode = "unknown"
+        }).Failed);
+        Assert.True(eurobankValidator.Validate(null, new EurobankOptions
+        {
+            ClientId = "id",
+            ClientSecret = "sec",
+            MtlsMode = "none"
+        }).Succeeded);
+        Assert.True(eurobankValidator.Validate(null, new EurobankOptions
+        {
+            ClientId = "id",
+            ClientSecret = "sec",
+            MtlsMode = "pem",
+            ClientCertificatePem = "cert",
+            ClientPrivateKeyPem = "key"
+        }).Succeeded);
+        Assert.True(eurobankValidator.Validate(null, new EurobankOptions
+        {
+            ClientId = "id",
+            ClientSecret = "sec",
+            MtlsMode = "pfx",
+            ClientCertificatePfxBase64 = "AAEC"
+        }).Succeeded);
+
+        var revolutValidator = new RevolutOptionsValidator();
+        var sandboxOptions = new RevolutOptions
+        {
+            Environment = "sandbox",
+            ClientId = "id",
+            ClientAssertionIssuer = "core.example.com",
+            PrivateKeyPem = "smoke-test"
+        };
+        Assert.True(revolutValidator.Validate(null, sandboxOptions).Succeeded);
+        Assert.Equal("https://sandbox-b2b.revolut.com/api/1.0", sandboxOptions.ApiBaseUrl);
+        Assert.Equal("https://sandbox-business.revolut.com", sandboxOptions.BusinessPortalBaseUrl);
+        Assert.Equal("https://sandbox-b2b.revolut.com/api/1.0/auth/token", sandboxOptions.TokenEndpoint);
+
+        var prodOptions = new RevolutOptions
+        {
+            Environment = "production",
+            ClientId = "id",
+            ClientAssertionIssuer = "core.example.com",
+            PrivateKeyPem = "smoke-test"
+        };
+        Assert.True(revolutValidator.Validate(null, prodOptions).Succeeded);
+        Assert.Equal("https://b2b.revolut.com/api/1.0", prodOptions.ApiBaseUrl);
+        Assert.Equal("https://business.revolut.com", prodOptions.BusinessPortalBaseUrl);
+        Assert.Equal("https://b2b.revolut.com/api/1.0/auth/token", prodOptions.TokenEndpoint);
+
+        Assert.True(revolutValidator.Validate(null, new RevolutOptions
+        {
+            Environment = "staging",
+            ClientId = "id",
+            ClientAssertionIssuer = "core.example.com",
+            PrivateKeyPem = "smoke-test"
+        }).Failed);
     }
 
     [Fact]

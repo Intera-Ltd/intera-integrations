@@ -6,7 +6,7 @@ Connects INTERA to Microsoft Dynamics 365 Business Central via Microsoft Entra I
 | --- | --- |
 | Catalog id | `intera.business-central` |
 | Runtime id | `intera-businesscentral-integration` |
-| Version | 3.2.0 |
+| Version | 3.2.2 |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |
@@ -19,9 +19,6 @@ Connects INTERA to Microsoft Dynamics 365 Business Central via Microsoft Entra I
 | `environment` | `BUSINESSCENTRAL__ENVIRONMENT` | `string` | no | Business Central environment name (default: `Production`) |
 | `client_id` | `BUSINESSCENTRAL__CLIENTID` | `string` | yes | Microsoft Entra ID app registration Client ID |
 | `client_secret` | `BUSINESSCENTRAL__CLIENTSECRET` | `secret` | yes | Microsoft Entra ID app registration Client Secret |
-| `api_base_url` | `BUSINESSCENTRAL__APIBASEURL` | `string` | no | Optional Business Central v2.0 API base URL override |
-| `oauth_endpoint` | `BUSINESSCENTRAL__OAUTHENDPOINT` | `string` | no | Optional Microsoft Entra ID token endpoint override |
-| `max_records_per_entity` | `BUSINESSCENTRAL__MAXRECORDSPERENTITY` | `number` | no | Maximum OData records fetched per entity read (default: `5000`) |
 
 ## Connection configuration (`configSchema`)
 

@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.xero
 name: Xero
-version: '3.4.1'
+version: '3.4.2'
 runtime_id: intera-xero-integration
 developer:
   id: intera
@@ -33,21 +33,3 @@ deployment:
       kind: secret
       required: true
       env: XERO__CLIENTSECRET
-    - name: redirect_uri
-      label: OAuth Redirect URI override
-      description: Leave empty to relay OAuth redirects automatically through INTERA Core's webhook address
-      kind: string
-      required: false
-      env: XERO__REDIRECTURI
-    - name: tenant_id
-      label: Default Xero Tenant ID
-      description: Optional default organisation ID when the grant covers multiple organisations
-      kind: string
-      required: false
-      env: XERO__TENANTID
-    - name: scopes
-      label: OAuth Scopes override
-      description: Optional space- or comma-separated Xero OAuth scopes
-      kind: string
-      required: false
-      env: XERO__SCOPES

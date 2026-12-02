@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.4.2] - 2026-12-02
+
+### Changed
+
+- Converted `data_center` into a typed `enum` dropdown and removed low-level URL override fields (`accounts_url`, `api_base_url`) from `deployment.settings` (`KKK-31`, requires Core `>=0.5.316`).
+
 ## [3.4.1] - 2026-12-01
 
 ### Changed

@@ -10,13 +10,15 @@ using System.Globalization;
 using System.Net;
 using System.Net.Http.Headers;
 using System.Net.Http.Json;
+using System.Security.Cryptography;
+using System.Text;
 using System.Text.Json;
 
 namespace Intera.Jira.Api.Clients;
 
 /// <summary>One Atlassian site the stored grant covers, as <c>GET /oauth/token/accessible-resources</c> lists it.</summary>
 /// <param name="Id">The cloud id — the <c>{cloudId}</c> of <c>api.atlassian.com/ex/jira/{cloudId}/…</c>.</param>
-public sealed record JiraSite(string Id, string Url, string? Name, IReadOnlyList<string> Scopes);
+public sealed record JiraSite(string Id, string Url, string? Name, IReadOnlyList<string> Scopes, bool DirectSiteUrl = false);
 
 /// <summary>An answer from Jira and when it was fetched — the <c>intera_synced_at</c> of every row built from it.</summary>
 public sealed record JiraResponse(JsonElement Root, DateTime FetchedAt);
@@ -61,8 +63,27 @@ public sealed class JiraClient(
     private JiraOptions Options => options.CurrentValue;
 
     /// <summary>The Jira sites the stored grant covers (a Confluence-only resource is left out).</summary>
-    public Task<IReadOnlyList<JiraSite>> GetSitesAsync(CancellationToken cancellationToken) =>
-        cache.GetOrAddAsync<IReadOnlyList<JiraSite>>(
+    public Task<IReadOnlyList<JiraSite>> GetSitesAsync(CancellationToken cancellationToken)
+    {
+        if (Options.UseBasicAuth)
+        {
+            if (!Options.HasBasicAuth)
+            {
+                throw NotConfigured();
+            }
+
+            var siteUri = HttpsUriValidator.RequireHttpsOrLoopback(Options.SiteUrl.Trim(), "Jira:SiteUrl");
+            var cleanUrl = siteUri.AbsoluteUri.TrimEnd('/');
+            IReadOnlyList<JiraSite> single = [new JiraSite(siteUri.Host.ToLowerInvariant(), cleanUrl, siteUri.Host, ["basic"], DirectSiteUrl: true)];
+            return Task.FromResult(single);
+        }
+
+        if (!Options.HasOAuthClient)
+        {
+            throw NotConfigured();
+        }
+
+        return cache.GetOrAddAsync<IReadOnlyList<JiraSite>>(
             $"sites|{tokens.GrantVersion}",
             SitesLifetime,
             async ct =>
@@ -91,6 +112,7 @@ public sealed class JiraClient(
                 return sites;
             },
             cancellationToken);
+    }
 
     /// <summary>
     /// The site a request reads: the caller's <c>X-Jira-Site</c>, else <c>Jira:SiteUrl</c>, else the grant's only
@@ -143,7 +165,7 @@ public sealed class JiraClient(
 
         var url = BuildUrl(site, path, query);
         return cache.GetOrAddAsync(
-            $"get|{tokens.GrantVersion}|{url}",
+            $"get|{AuthCacheKey()}|{url}",
             Lifetime(reference),
             ct => SendAsync(HttpMethod.Get, url, null, site.Id, ct),
             cancellationToken);
@@ -159,7 +181,7 @@ public sealed class JiraClient(
     /// <summary>Runs <paramref name="load"/> once per key and lifetime, sharing it with concurrent callers.</summary>
     public Task<T> CachedAsync<T>(JiraSite site, string key, bool reference, Func<CancellationToken, Task<T>> load, CancellationToken cancellationToken)
         where T : class =>
-        cache.GetOrAddAsync($"composite|{tokens.GrantVersion}|{site.Id}|{key}", Lifetime(reference), load, cancellationToken);
+        cache.GetOrAddAsync($"composite|{AuthCacheKey()}|{site.Id}|{key}", Lifetime(reference), load, cancellationToken);
 
     /// <summary>
     /// Every record of an offset-paged list (<c>startAt</c>/<c>maxResults</c>), page by page. The records are under
@@ -179,7 +201,7 @@ public sealed class JiraClient(
 
         var baseUrl = BuildUrl(site, path, query);
         return cache.GetOrAddAsync(
-            $"paged|{tokens.GrantVersion}|{pageSize}|{itemsProperty}|{baseUrl}",
+            $"paged|{AuthCacheKey()}|{pageSize}|{itemsProperty}|{baseUrl}",
             Lifetime(reference),
             ct => ReadPagesAsync(site, path, query, itemsProperty, pageSize, ct),
             cancellationToken);
@@ -199,7 +221,7 @@ public sealed class JiraClient(
 
         var orderedFields = fields.Distinct(StringComparer.Ordinal).Order(StringComparer.Ordinal).ToList();
         return cache.GetOrAddAsync(
-            $"search|{tokens.GrantVersion}|{site.Id}|{jql}|{string.Join(',', orderedFields)}",
+            $"search|{AuthCacheKey()}|{site.Id}|{jql}|{string.Join(',', orderedFields)}",
             Lifetime(reference: false),
             ct => SearchPagesAsync(site, jql, orderedFields, ct),
             cancellationToken);
@@ -307,7 +329,15 @@ public sealed class JiraClient(
         await gate.WaitAsync(cancellationToken).ConfigureAwait(false);
         try
         {
-            var accessToken = await tokens.GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
+            var useBasic = Options.UseBasicAuth;
+            if (useBasic ? !Options.HasBasicAuth : !Options.HasOAuthClient)
+            {
+                throw NotConfigured();
+            }
+
+            var authValue = useBasic
+                ? Convert.ToBase64String(Encoding.UTF8.GetBytes($"{Options.Email.Trim()}:{Options.ApiToken.Trim()}"))
+                : await tokens.GetAccessTokenAsync(cancellationToken).ConfigureAwait(false);
             var refreshed = false;
             var connectionRetried = false;
             var rateLimitRetries = 0;
@@ -315,7 +345,7 @@ public sealed class JiraClient(
             while (true)
             {
                 using var request = new HttpRequestMessage(method, url);
-                request.Headers.Authorization = new AuthenticationHeaderValue("Bearer", accessToken);
+                request.Headers.Authorization = new AuthenticationHeaderValue(useBasic ? "Basic" : "Bearer", authValue);
                 request.Headers.Accept.Add(new MediaTypeWithQualityHeaderValue("application/json"));
                 if (body is not null)
                 {
@@ -346,14 +376,15 @@ public sealed class JiraClient(
                 }
 
                 if (response.StatusCode == HttpStatusCode.Unauthorized
+                    && !useBasic
                     && !refreshed
                     && !text.Contains("scope does not match", StringComparison.OrdinalIgnoreCase))
                 {
                     refreshed = true;
-                    if (await tokens.TryRefreshAfterRejectionAsync(accessToken, cancellationToken).ConfigureAwait(false) is { } replacement)
+                    if (await tokens.TryRefreshAfterRejectionAsync(authValue, cancellationToken).ConfigureAwait(false) is { } replacement)
                     {
                         logger.LogInformation("Jira refused the access token for {Url}; retrying with refreshed token.", url);
-                        accessToken = replacement;
+                        authValue = replacement;
                         continue;
                     }
                 }
@@ -382,7 +413,7 @@ public sealed class JiraClient(
                     }
                 }
 
-                throw Translate(response.StatusCode, text, url);
+                throw Translate(response.StatusCode, text, url, useBasic);
             }
         }
         finally
@@ -431,13 +462,15 @@ public sealed class JiraClient(
         }
     }
 
-    private static Exception Translate(HttpStatusCode status, string body, string url)
+    private static Exception Translate(HttpStatusCode status, string body, string url, bool useBasic)
     {
         var detail = DescribeError(body);
         var path = new Uri(url).AbsolutePath;
 
         return status switch
         {
+            HttpStatusCode.Unauthorized when useBasic => new AtlassianAuthorizationException(
+                $"Jira refused Basic authentication for {path} ({detail}). Check Jira:Email and Jira:ApiToken."),
             HttpStatusCode.Unauthorized => new AtlassianAuthorizationException(
                 $"Jira refused this deployment's grant for {path} even after a refresh ({detail}). The grant may lack a scope this endpoint needs (Jira:Scopes) — authorise again: GET /oauth/authorize-url."),
             HttpStatusCode.Forbidden => new AtlassianAuthorizationException(
@@ -494,8 +527,17 @@ public sealed class JiraClient(
 
     private string BuildUrl(JiraSite site, string path, IReadOnlyList<KeyValuePair<string, string>>? query)
     {
-        var gatewayUri = HttpsUriValidator.RequireHttpsOrLoopback(Options.ApiGatewayUrl, "Jira:ApiGatewayUrl");
-        var url = $"{gatewayUri.AbsoluteUri.TrimEnd('/')}/ex/jira/{Uri.EscapeDataString(site.Id)}/{path.TrimStart('/')}";
+        string url;
+        if (site.DirectSiteUrl)
+        {
+            var siteUri = HttpsUriValidator.RequireHttpsOrLoopback(site.Url, "Jira:SiteUrl");
+            url = $"{siteUri.AbsoluteUri.TrimEnd('/')}/{path.TrimStart('/')}";
+        }
+        else
+        {
+            var gatewayUri = HttpsUriValidator.RequireHttpsOrLoopback(Options.ApiGatewayUrl, "Jira:ApiGatewayUrl");
+            url = $"{gatewayUri.AbsoluteUri.TrimEnd('/')}/ex/jira/{Uri.EscapeDataString(site.Id)}/{path.TrimStart('/')}";
+        }
 
         if (query is null || query.Count == 0)
         {
@@ -516,6 +558,20 @@ public sealed class JiraClient(
 
     private TimeSpan Lifetime(bool reference) =>
         TimeSpan.FromSeconds(reference ? Options.ReferenceCacheSeconds : Options.CacheSeconds);
+
+    private string AuthCacheKey()
+    {
+        if (!Options.UseBasicAuth)
+        {
+            return $"oauth:{tokens.GrantVersion}";
+        }
+
+        var fingerprint = SHA256.HashData(Encoding.UTF8.GetBytes($"{Options.SiteUrl.Trim()}|{Options.Email.Trim()}|{Options.ApiToken.Trim()}"));
+        return $"basic:{Convert.ToHexString(fingerprint.AsSpan(0, 8))}";
+    }
+
+    private static AtlassianAuthorizationException NotConfigured() =>
+        new("Jira credentials are not configured. Set either Atlassian OAuth 2.0 (Jira:ClientId, Jira:ClientSecret) or API Token authentication (Jira:SiteUrl, Jira:Email, Jira:ApiToken) in Container Settings.");
 
     private static string HostOf(string url) =>
         Uri.TryCreate(url.Contains("://", StringComparison.Ordinal) ? url : $"https://{url}", UriKind.Absolute, out var uri) ? uri.Host : url;

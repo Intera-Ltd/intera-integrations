@@ -2,12 +2,12 @@
 # Reference: docs/manifest-reference.md
 id: intera.jira
 name: Jira
-version: '3.4.2'
+version: '3.4.3'
 runtime_id: intera-jira-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.94'
+  intera_min: '0.5.316'
   integration_contract: 2
 categories: [project-management]
 roles: [telecom, logistics, manufacturing, financial, marketplaces]
@@ -23,42 +23,64 @@ deployment:
   env:
     ASPNETCORE_HTTP_PORTS: '8080'
   settings:
+    - name: auth_type
+      label: Authentication type
+      description: Connect using an Atlassian OAuth 2.0 (3LO) application or an Atlassian API Token
+      kind: enum
+      required: true
+      default: 'oauth2'
+      env: JIRA__AUTHTYPE
+      options:
+        - { value: oauth2, label: 'Atlassian OAuth 2.0 (3LO)' }
+        - { value: api_token, label: 'API Token (Basic Auth)' }
     - name: client_id
       label: Atlassian OAuth 2.0 (3LO) Client ID
+      description: Client ID from the Atlassian Developer Console 3LO app
       kind: string
       required: true
       env: JIRA__CLIENTID
+      visible_when:
+        setting: auth_type
+        equals: [oauth2]
     - name: client_secret
       label: Atlassian OAuth 2.0 (3LO) Client Secret
+      description: Client Secret from the Atlassian Developer Console 3LO app
       kind: secret
       required: true
       env: JIRA__CLIENTSECRET
-    - name: redirect_uri
-      label: OAuth Callback URL override
-      description: Leave empty to relay OAuth redirects automatically through INTERA Core's webhook address
-      kind: string
-      required: false
-      env: JIRA__REDIRECTURI
+      visible_when:
+        setting: auth_type
+        equals: [oauth2]
     - name: site_url
-      label: Default Jira Site URL
-      description: Optional default site URL or Cloud ID when the grant covers several sites
+      label: Jira Cloud Site URL
+      description: Jira site URL (e.g. https://acme.atlassian.net)
       kind: string
-      required: false
+      required: true
       env: JIRA__SITEURL
-    - name: jql_scope
-      label: Deployment JQL Scope
-      description: Optional JQL restriction ANDed onto every issue query (e.g. project in (DEV, OPS))
+      visible_when:
+        setting: auth_type
+        equals: [api_token]
+    - name: email
+      label: Atlassian Account Email
+      description: Account email of the Atlassian user owning the API token
       kind: string
-      required: false
-      env: JIRA__JQLSCOPE
+      required: true
+      env: JIRA__EMAIL
+      visible_when:
+        setting: auth_type
+        equals: [api_token]
+    - name: api_token
+      label: Atlassian API Token
+      description: API token generated in Atlassian Account Security settings
+      kind: secret
+      required: true
+      env: JIRA__APITOKEN
+      visible_when:
+        setting: auth_type
+        equals: [api_token]
     - name: issue_custom_fields
       label: Issue Custom Fields
-      description: Comma-separated custom field IDs or names (or * for all) exposed on jira_issues
+      description: Optional comma-separated custom field IDs or names (or * for all) exposed on jira_issues
       kind: string
       required: false
       env: JIRA__ISSUECUSTOMFIELDS
-    - name: scopes
-      label: OAuth Scopes override
-      kind: string
-      required: false
-      env: JIRA__SCOPES

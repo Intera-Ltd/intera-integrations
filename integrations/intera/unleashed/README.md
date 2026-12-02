@@ -6,7 +6,7 @@ Connects INTERA to Unleashed inventory, warehouse, purchasing, and sales operati
 | --- | --- |
 | Catalog id | `intera.unleashed` |
 | Runtime id | `intera-unleashed-integration` |
-| Version | 3.2.0 |
+| Version | 3.2.2 |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |
@@ -17,10 +17,6 @@ Connects INTERA to Unleashed inventory, warehouse, purchasing, and sales operati
 | --- | --- | --- | --- | --- |
 | `api_id` | `UNLEASHED__APIID` | `string` | yes | Unleashed API ID (`api-auth-id`) |
 | `api_key` | `UNLEASHED__APIKEY` | `secret` | yes | Unleashed API Key (HMAC-SHA256 signing secret) |
-| `api_base_url` | `UNLEASHED__APIBASEURL` | `string` | no | Unleashed API base URL (default: `https://api.unleashedsoftware.com`) |
-| `client_type` | `UNLEASHED__CLIENTTYPE` | `string` | no | `client-type` header value (default: `intera/unleashed`) |
-| `page_size` | `UNLEASHED__PAGESIZE` | `number` | no | Records per upstream page (default: `200`) |
-| `max_pages` | `UNLEASHED__MAXPAGES` | `number` | no | Maximum upstream pages fetched per query (default: `20`) |
 
 ## Connection configuration (`configSchema`)
 

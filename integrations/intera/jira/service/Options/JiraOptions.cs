@@ -6,10 +6,15 @@ public sealed class JiraOptions : IAtlassianOAuthOptions
 {
     public const string SectionName = "Jira";
     public const string ClientName = "jira";
+    public const string ApiTokenAuthType = "api_token";
+    public const string OAuth2AuthType = "oauth2";
 
     public string SectionPrefix => SectionName;
 
     public string HttpClientName => ClientName;
+
+    /// <summary>Explicit authentication mode (<c>oauth2</c> or <c>api_token</c>).</summary>
+    public string AuthType { get; set; } = string.Empty;
 
     /// <summary>The gateway every data read goes through: <c>{ApiGatewayUrl}/ex/jira/{cloudId}/rest/…</c>.</summary>
     public string ApiGatewayUrl { get; set; } = "https://api.atlassian.com";
@@ -56,6 +61,12 @@ public sealed class JiraOptions : IAtlassianOAuthOptions
     /// several, a request naming none is refused with the list.
     /// </summary>
     public string SiteUrl { get; set; } = string.Empty;
+
+    /// <summary>Atlassian account email for API token Basic authentication.</summary>
+    public string Email { get; set; } = string.Empty;
+
+    /// <summary>Atlassian API token for Basic authentication (paired with <see cref="Email"/> and <see cref="SiteUrl"/>).</summary>
+    public string ApiToken { get; set; } = string.Empty;
 
     /// <summary>
     /// A JQL restriction every issue read of this deployment is ANDed with (e.g. <c>project in (DEV, OPS)</c>).
@@ -136,4 +147,27 @@ public sealed class JiraOptions : IAtlassianOAuthOptions
 
     /// <summary>The same for reference data: projects, users, fields, statuses, priorities, issue types, boards.</summary>
     public int ReferenceCacheSeconds { get; set; } = 900;
+
+    public bool HasBasicAuth =>
+        !string.IsNullOrWhiteSpace(Email) && !string.IsNullOrWhiteSpace(ApiToken) && !string.IsNullOrWhiteSpace(SiteUrl);
+
+    public bool HasOAuthClient =>
+        !string.IsNullOrWhiteSpace(ClientId) && !string.IsNullOrWhiteSpace(ClientSecret);
+
+    public bool UseBasicAuth =>
+        NormalizeAuthType(AuthType) switch
+        {
+            ApiTokenAuthType => true,
+            OAuth2AuthType => false,
+            _ => HasBasicAuth
+        };
+
+    public static string? NormalizeAuthType(string? raw) =>
+        raw?.Trim().ToLowerInvariant() switch
+        {
+            null or "" => null,
+            "api_token" or "basic" => ApiTokenAuthType,
+            "oauth2" or "oauth" => OAuth2AuthType,
+            var other => other
+        };
 }

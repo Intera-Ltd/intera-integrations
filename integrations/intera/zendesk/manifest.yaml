@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.zendesk
 name: Zendesk
-version: '4.3.2'
+version: '4.3.3'
 runtime_id: intera-zendesk-integration
 developer:
   id: intera
@@ -40,30 +40,9 @@ deployment:
       kind: secret
       required: true
       env: ZENDESK__CLIENTSECRET
-    - name: redirect_uri
-      label: OAuth Redirect URI override
-      description: Leave empty to relay OAuth redirects automatically through INTERA Core's webhook address
-      kind: string
-      required: false
-      env: ZENDESK__REDIRECTURI
-    - name: base_url
-      label: Zendesk Base URL override
-      kind: string
-      required: false
-      env: ZENDESK__BASEURL
     - name: ticket_custom_fields
       label: Ticket Custom Fields
       description: Comma-separated custom field IDs or titles (or * for all) exposed on zendesk_tickets
       kind: string
       required: false
       env: ZENDESK__TICKETCUSTOMFIELDS
-    - name: use_incremental_export
-      label: Use Incremental Export API
-      kind: boolean
-      default: false
-      env: ZENDESK__USEINCREMENTALEXPORT
-    - name: scopes
-      label: OAuth Scopes
-      kind: string
-      default: 'read'
-      env: ZENDESK__SCOPES

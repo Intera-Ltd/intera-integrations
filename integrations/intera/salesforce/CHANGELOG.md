@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.3.2] - 2026-12-02
+
+### Changed
+
+- Simplified `deployment.settings` on the Marketplace install form by removing low-level overrides (`instance_url`, `api_version`) (`KKK-31`).
+
 ## [3.3.1] - 2026-12-01
 
 ### Added

@@ -43,7 +43,7 @@ const tickets = () => bundle.dataSources.find((s) => s.id === 'zendesk_tickets')
 describe('zendesk bundle contract', () => {
   it('exports manifest, dataSources, getDataSources, provisionInstance, testConnection, and webhook hooks', () => {
     assert.equal(bundle.manifest.id, 'intera-zendesk-integration');
-    assert.equal(bundle.manifest.version, '4.3.2');
+    assert.equal(bundle.manifest.version, '4.3.3');
     assert.equal(bundle.manifest.requires.core, '>=0.5.177');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.configSchema, []);

@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-github-integration';
 export const INTEGRATION_NAME = 'GitHub';
-export const INTEGRATION_VERSION = '3.2.2';
+export const INTEGRATION_VERSION = '3.2.3';
 
 export const DIRECT_API_KIND = 'direct_api' as const;
 export const DATA_SOURCE_CAPABILITY = 'datasource';
@@ -9,6 +9,9 @@ export const DATA_SOURCE_CAPABILITY = 'datasource';
 // repository activity does not need to be fresher on a dashboard.
 export const DEFAULT_CACHE_TTL_SEC = 300;
 
+export const AUTH_TYPE_CONFIG_FIELD = 'authType';
+export const TOKEN_AUTH_TYPE = 'token';
+export const GITHUB_APP_AUTH_TYPE = 'github_app';
 export const ACCESS_TOKEN_CONFIG_FIELD = 'accessToken';
 export const APP_ID_CONFIG_FIELD = 'appId';
 export const APP_PRIVATE_KEY_CONFIG_FIELD = 'appPrivateKey';

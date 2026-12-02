@@ -3,10 +3,12 @@ import {
   API_URL_CONFIG_FIELD,
   APP_ID_CONFIG_FIELD,
   APP_PRIVATE_KEY_CONFIG_FIELD,
+  AUTH_TYPE_CONFIG_FIELD,
   DATA_SOURCE_CAPABILITY,
   DEFAULT_CACHE_TTL_SEC,
   DEFAULT_HISTORY_DAYS,
   DIRECT_API_KIND,
+  GITHUB_APP_AUTH_TYPE,
   HISTORY_DAYS_CONFIG_FIELD,
   INCLUDE_ARCHIVED_CONFIG_FIELD,
   INSTALLATION_ID_CONFIG_FIELD,
@@ -15,6 +17,7 @@ import {
   INTEGRATION_VERSION,
   OWNER_CONFIG_FIELD,
   REPOSITORIES_CONFIG_FIELD,
+  TOKEN_AUTH_TYPE,
 } from './constants';
 import type { IIntegrationManifest } from './types';
 
@@ -22,7 +25,7 @@ export const manifest: IIntegrationManifest = {
   id: INTEGRATION_ID,
   name: INTEGRATION_NAME,
   version: INTEGRATION_VERSION,
-  requires: { core: '>=0.5.0' },
+  requires: { core: '>=0.5.316' },
   compatibility: { integration_contract: 2 },
   kind: DIRECT_API_KIND,
   capabilities: [DATA_SOURCE_CAPABILITY],
@@ -42,27 +45,57 @@ export const manifest: IIntegrationManifest = {
       required: true,
     },
     {
+      name: AUTH_TYPE_CONFIG_FIELD,
+      label: 'Authentication type',
+      kind: 'enum',
+      required: true,
+      options: [TOKEN_AUTH_TYPE, GITHUB_APP_AUTH_TYPE],
+      optionLabels: {
+        [TOKEN_AUTH_TYPE]: 'Personal access token',
+        [GITHUB_APP_AUTH_TYPE]: 'GitHub App',
+      },
+      defaultValue: TOKEN_AUTH_TYPE,
+    },
+    {
       name: ACCESS_TOKEN_CONFIG_FIELD,
       label:
         'Personal access token — fine-grained, with the owner as resource owner and read-only access to Metadata, ' +
-        'Contents, Actions, Deployments, Pull requests, Issues and the three alert kinds. Leave empty for a ' +
-        'GitHub App.',
+        'Contents, Actions, Deployments, Pull requests, Issues and the three alert kinds',
       kind: 'secret',
+      required: true,
+      visibleWhen: {
+        field: AUTH_TYPE_CONFIG_FIELD,
+        equals: [TOKEN_AUTH_TYPE],
+      },
     },
     {
       name: APP_ID_CONFIG_FIELD,
-      label: 'GitHub App — its App ID (or Client ID), instead of a token',
+      label: 'GitHub App — App ID (or Client ID)',
       kind: 'string',
+      required: true,
+      visibleWhen: {
+        field: AUTH_TYPE_CONFIG_FIELD,
+        equals: [GITHUB_APP_AUTH_TYPE],
+      },
     },
     {
       name: APP_PRIVATE_KEY_CONFIG_FIELD,
-      label: "GitHub App — its private key, the whole .pem file's text",
+      label: "GitHub App — private key (.pem file text)",
       kind: 'secret',
+      required: true,
+      visibleWhen: {
+        field: AUTH_TYPE_CONFIG_FIELD,
+        equals: [GITHUB_APP_AUTH_TYPE],
+      },
     },
     {
       name: INSTALLATION_ID_CONFIG_FIELD,
       label: "GitHub App — installation ID (empty: the app's installation on the owner)",
       kind: 'string',
+      visibleWhen: {
+        field: AUTH_TYPE_CONFIG_FIELD,
+        equals: [GITHUB_APP_AUTH_TYPE],
+      },
     },
     {
       name: REPOSITORIES_CONFIG_FIELD,

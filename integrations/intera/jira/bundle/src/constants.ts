@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-jira-integration';
 export const INTEGRATION_NAME = 'Jira';
-export const INTEGRATION_VERSION = '3.4.2';
+export const INTEGRATION_VERSION = '3.4.3';
 
 export const DIRECT_API_KIND = 'direct_api';
 export const DATA_SOURCE_CAPABILITY = 'datasource';

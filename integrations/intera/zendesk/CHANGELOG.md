@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [4.3.3] - 2026-12-02
+
+### Changed
+
+- Simplified container settings (`deployment.settings`) to `subdomain`, `client_id`, `client_secret`, and optional `ticket_custom_fields`, keeping `redirect_uri`, `base_url`, `use_incremental_export`, and `scopes` as service defaults.
+
 ## [4.3.2] - 2026-12-01
 
 ### Added

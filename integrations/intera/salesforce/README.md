@@ -6,7 +6,7 @@ Connects INTERA to Salesforce CRM via an OAuth 2.0 client-credentials Connected 
 | --- | --- |
 | Catalog id | `intera.salesforce` |
 | Runtime id | `intera-salesforce-integration` |
-| Version | 3.3.0 |
+| Version | 3.3.2 |
 | INTERA Core | `>=0.5.94` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
@@ -21,8 +21,6 @@ INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` for service-to-bundl
 | `login_url` | `SALESFORCE__LOGINURL` | `string` | yes | Salesforce My Domain URL (`https://acme.my.salesforce.com`) |
 | `client_id` | `SALESFORCE__CLIENTID` | `string` | yes | Connected App Consumer Key |
 | `client_secret` | `SALESFORCE__CLIENTSECRET` | `secret` | yes | Connected App Consumer Secret |
-| `instance_url` | `SALESFORCE__INSTANCEURL` | `string` | no | Optional Salesforce instance host override |
-| `api_version` | `SALESFORCE__APIVERSION` | `string` | no | REST API version (default: `v67.0`) |
 
 ## Connection configuration (`configSchema`)
 

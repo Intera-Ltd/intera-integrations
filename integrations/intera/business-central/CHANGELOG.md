@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.2.2] - 2026-12-02
+
+### Changed
+
+- Simplified `deployment.settings` on the Marketplace install form by removing low-level endpoint overrides and internal page-limit settings (`api_base_url`, `oauth_endpoint`, `max_records_per_entity`) (`KKK-31`).
+
 ## [3.2.1] - 2026-12-01
 
 ### Added

@@ -3,13 +3,16 @@ import {
   API_URL_CONFIG_FIELD,
   APP_ID_CONFIG_FIELD,
   APP_PRIVATE_KEY_CONFIG_FIELD,
+  AUTH_TYPE_CONFIG_FIELD,
   DEFAULT_HISTORY_DAYS,
   GITHUB_API_BASE_URL,
+  GITHUB_APP_AUTH_TYPE,
   HISTORY_DAYS_CONFIG_FIELD,
   INCLUDE_ARCHIVED_CONFIG_FIELD,
   INSTALLATION_ID_CONFIG_FIELD,
   OWNER_CONFIG_FIELD,
   REPOSITORIES_CONFIG_FIELD,
+  TOKEN_AUTH_TYPE,
 } from './constants';
 import type { IDataSourceContext } from './types';
 
@@ -180,18 +183,35 @@ function repositoryName(entry: string, owner: string): string {
 
 /** Reads and validates an instance config. Throws with an admin-readable reason. */
 export function parseGitHubConfig(configJson: Record<string, unknown>): IGitHubConfig {
+  const authType = readString(configJson, AUTH_TYPE_CONFIG_FIELD);
   const token = readString(configJson, ACCESS_TOKEN_CONFIG_FIELD);
   const appId = readString(configJson, APP_ID_CONFIG_FIELD);
   const privateKey = readString(configJson, APP_PRIVATE_KEY_CONFIG_FIELD);
 
   let credential: ITokenCredential | IAppCredential;
-  if (token !== undefined && (appId !== undefined || privateKey !== undefined)) {
+  if (authType === TOKEN_AUTH_TYPE) {
+    if (token === undefined) {
+      throw new Error(`Config field "${ACCESS_TOKEN_CONFIG_FIELD}" is required when "${AUTH_TYPE_CONFIG_FIELD}" is "${TOKEN_AUTH_TYPE}"`);
+    }
+    credential = { kind: 'token', token };
+  } else if (authType === GITHUB_APP_AUTH_TYPE) {
+    if (appId === undefined || privateKey === undefined) {
+      throw new Error(`A GitHub App needs both "${APP_ID_CONFIG_FIELD}" and "${APP_PRIVATE_KEY_CONFIG_FIELD}"`);
+    }
+    credential = {
+      kind: 'app',
+      appId,
+      privateKeyPem: normalizePrivateKey(privateKey),
+      installationId: readString(configJson, INSTALLATION_ID_CONFIG_FIELD),
+    };
+  } else if (authType !== undefined) {
+    throw new Error(`Config field "${AUTH_TYPE_CONFIG_FIELD}" must be "${TOKEN_AUTH_TYPE}" or "${GITHUB_APP_AUTH_TYPE}"`);
+  } else if (token !== undefined && (appId !== undefined || privateKey !== undefined)) {
     throw new Error(
       `Fill either "${ACCESS_TOKEN_CONFIG_FIELD}" (a personal access token) or "${APP_ID_CONFIG_FIELD}" with ` +
         `"${APP_PRIVATE_KEY_CONFIG_FIELD}" (a GitHub App), not both`,
     );
-  }
-  if (token !== undefined) {
+  } else if (token !== undefined) {
     credential = { kind: 'token', token };
   } else if (appId !== undefined && privateKey !== undefined) {
     credential = {

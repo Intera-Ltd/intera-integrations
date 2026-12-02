@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-zoho-inventory-integration';
 export const INTEGRATION_NAME = 'Zoho Inventory';
-export const INTEGRATION_VERSION = '3.4.1';
+export const INTEGRATION_VERSION = '3.4.2';
 
 export const DIRECT_API_KIND = 'direct_api';
 export const DATA_SOURCE_CAPABILITY = 'datasource';

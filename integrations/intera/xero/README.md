@@ -6,7 +6,7 @@ Connects INTERA to Xero Accounting via OAuth 2.0 (relayed automatically through 
 | --- | --- |
 | Catalog id | `intera.xero` |
 | Runtime id | `intera-xero-integration` |
-| Version | 3.4.0 |
+| Version | 3.4.2 |
 | INTERA Core | `>=0.5.94` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
@@ -14,15 +14,12 @@ Connects INTERA to Xero Accounting via OAuth 2.0 (relayed automatically through 
 
 ## Container settings (`deployment.settings`)
 
-INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` and `INTERA_SERVICE_DATA_KEY` (plus a persistent volume mounted at `/app/App_Data`).
+INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` and `INTERA_SERVICE_DATA_KEY` (plus a persistent volume mounted at `/app/App_Data`), and relays OAuth callbacks through INTERA Core's public `oauth-callback` webhook endpoint.
 
 | Name | Env | Kind | Required | Description |
 | --- | --- | --- | --- | --- |
 | `client_id` | `XERO__CLIENTID` | `string` | yes | Xero developer app Client ID |
 | `client_secret` | `XERO__CLIENTSECRET` | `secret` | yes | Xero developer app Client Secret |
-| `redirect_uri` | `XERO__REDIRECTURI` | `string` | no | Optional redirect URI override (empty relays OAuth redirects through INTERA Core's webhook address) |
-| `tenant_id` | `XERO__TENANTID` | `string` | no | Default Xero organisation tenant ID |
-| `scopes` | `XERO__SCOPES` | `string` | no | Optional override for Xero read-only scopes |
 
 ## Connection configuration (`configSchema`)
 

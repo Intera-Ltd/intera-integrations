@@ -99,7 +99,8 @@ describe('github bundle contract', () => {
     assert.equal(distBundle.dataSources.length, 11);
     assert.equal(typeof distBundle.testConnection, 'function');
     assert.equal(bundle.manifest.id, 'intera-github-integration');
-    assert.equal(bundle.manifest.version, '3.2.2');
+    assert.equal(bundle.manifest.version, '3.2.3');
+    assert.equal(bundle.manifest.requires.core, '>=0.5.316');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.equal(bundle.dataSources.length, 11);
     assert.deepEqual(bundle.getDataSources(), bundle.dataSources);
