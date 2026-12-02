@@ -6,7 +6,7 @@ Connects INTERA to EntersoftOne Soft1 ERP via the `s1services` Web Service Conne
 | --- | --- |
 | Catalog id | `intera.soft1` |
 | Runtime id | `intera-soft1-integration` |
-| Version | 3.2.2 |
+| Version | 3.3.0 |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |

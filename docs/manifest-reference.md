@@ -134,8 +134,8 @@ as environment variables.
 | `required` | no | `true`: the integration cannot be installed without a value while visible (unless there is a `default`). |
 | `env` | no | Name of the variable in the container, `^[A-Z_][A-Z0-9_]*$`. Defaults to `name` in upper case. `PATH`, `HOME`, `DOCKER_*` and `INTERA_SERVICE_*` are reserved. |
 | `default` | no | Value of the same type, used when the administrator sets nothing. A `secret` has no default; an `enum` default must be one of `options`. |
-| `options` | for `enum` | Non-empty list of choices (`1..50`), each a string (`com`) or `{ value, label }` (`label` may be `{ en, ru }`). Only on `kind: enum`. Requires INTERA Core `>=0.5.316`. |
-| `visible_when` | no | `{ setting: <name>, equals: [...] }` — shows the field, enforces `required` and passes the variable to the container only while the referenced non-secret setting matches one of `equals`. Requires INTERA Core `>=0.5.316`. |
+| `options` | for `enum` | Non-empty list of choices (`1..50`), each a string (`com`) or `{ value, label }` (`label` may be `{ en, ru }`). Only on `kind: enum`. Requires INTERA Core `>=0.5.320`. |
+| `visible_when` | no | `{ setting: <name>, equals: [...] }` — shows the field, enforces `required` and passes the variable to the container only while the referenced non-secret setting matches one of `equals`. Requires INTERA Core `>=0.5.320`. |
 
 ```yaml
 deployment:

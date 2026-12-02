@@ -6,8 +6,8 @@ Connects INTERA to Jira Cloud using either Atlassian OAuth 2.0 (3LO, relayed aut
 | --- | --- |
 | Catalog id | `intera.jira` |
 | Runtime id | `intera-jira-integration` |
-| Version | 3.4.3 |
-| INTERA Core | `>=0.5.316` |
+| Version | 3.5.0 |
+| INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`, `data_path: /app/App_Data`) |
@@ -24,6 +24,7 @@ INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` and `INTERA_SERVICE_
 | `site_url` | `JIRA__SITEURL` | `string` | when `api_token` | Jira Cloud site URL (e.g. `https://acme.atlassian.net`) |
 | `email` | `JIRA__EMAIL` | `string` | when `api_token` | Atlassian account email for API token authentication |
 | `api_token` | `JIRA__APITOKEN` | `secret` | when `api_token` | Atlassian API token |
+| `jql_scope` | `JIRA__JQLSCOPE` | `string` | no | Deployment-level JQL restriction ANDed onto every issue query |
 | `issue_custom_fields` | `JIRA__ISSUECUSTOMFIELDS` | `string` | no | Custom fields included on `jira_issues` (`*` or comma-separated IDs/names) |
 
 ## Connection configuration (`configSchema`)

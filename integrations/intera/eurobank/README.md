@@ -6,8 +6,8 @@ Connects INTERA to Eurobank Cyprus B2B / Open Banking v2 via OAuth 2.0 Authoriza
 | --- | --- |
 | Catalog id | `intera.eurobank` |
 | Runtime id | `intera-eurobank-integration` |
-| Version | 3.2.2 |
-| INTERA Core | `>=0.5.316` |
+| Version | 3.3.0 |
+| INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`, `data_path: /app/App_Data`) |
@@ -18,7 +18,7 @@ Connects INTERA to Eurobank Cyprus B2B / Open Banking v2 via OAuth 2.0 Authoriza
 | --- | --- | --- | --- | --- |
 | `client_id` | `EUROBANK__CLIENTID` | `string` | yes | Eurobank Developer Portal application Client ID |
 | `client_secret` | `EUROBANK__CLIENTSECRET` | `secret` | yes | Eurobank Developer Portal application Client Secret |
-| `mtls_mode` | `EUROBANK__MTLSMODE` | `enum` | yes | `pem` (default), `pfx`, or `none` (sandbox only) |
+| `mtls_mode` | `EUROBANK__MTLSMODE` | `enum` | yes | `pem`, `pfx`, or `none` (sandbox only) |
 | `client_certificate_pem` | `EUROBANK__CLIENTCERTIFICATEPEM` | `secret` | when `pem` | PEM-encoded mTLS client certificate issued by the bank |
 | `client_private_key_pem` | `EUROBANK__CLIENTPRIVATEKEYPEM` | `secret` | when `pem` | PEM-encoded private key matching `client_certificate_pem` |
 | `client_certificate_pfx_base64` | `EUROBANK__CLIENTCERTIFICATEPFXBASE64` | `secret` | when `pfx` | Base64-encoded PKCS#12 (`.pfx`) bundle |

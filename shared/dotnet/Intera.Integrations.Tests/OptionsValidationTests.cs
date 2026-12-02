@@ -454,6 +454,33 @@ public sealed class OptionsValidationTests
     }
 
     [Fact]
+    public void JiraAndJsmClients_TranslateForbiddenForBasicAuthWithoutOAuthScopePrompt()
+    {
+        var jiraBasic403 = Intera.Jira.Api.Clients.JiraClient.Translate(
+            HttpStatusCode.Forbidden,
+            """{"errorMessages":["Forbidden"]}""",
+            "https://acme.atlassian.net/rest/api/3/myself",
+            useBasic: true);
+        Assert.Contains("API token's user has no access", jiraBasic403.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("scope", jiraBasic403.Message, StringComparison.OrdinalIgnoreCase);
+
+        var jiraOAuth403 = Intera.Jira.Api.Clients.JiraClient.Translate(
+            HttpStatusCode.Forbidden,
+            """{"errorMessages":["Forbidden"]}""",
+            "https://api.atlassian.com/ex/jira/cloud-1/rest/api/3/myself",
+            useBasic: false);
+        Assert.Contains("scope", jiraOAuth403.Message, StringComparison.OrdinalIgnoreCase);
+
+        var jsmBasic403 = Intera.JiraServiceManagement.Api.Clients.JsmClient.Translate(
+            HttpStatusCode.Forbidden,
+            """{"errorMessages":["Forbidden"]}""",
+            "https://acme.atlassian.net/rest/servicedeskapi/servicedesk",
+            useBasic: true);
+        Assert.Contains("API token's user has no access", jsmBasic403.Message, StringComparison.Ordinal);
+        Assert.DoesNotContain("scope", jsmBasic403.Message, StringComparison.OrdinalIgnoreCase);
+    }
+
+    [Fact]
     public async Task ValidateOnStart_ThrowsBeforeStartupCompletesWhenOptionsAreInvalid()
     {
         var ct = TestContext.Current.CancellationToken;

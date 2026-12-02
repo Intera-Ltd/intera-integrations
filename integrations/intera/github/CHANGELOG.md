@@ -4,11 +4,11 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
-## [3.2.3] - 2026-12-02
+## [3.3.0] - 2026-12-02
 
 ### Changed
 
-- Added `authType` (`token` | `github_app`) selector with `visibleWhen` conditional fields in `configSchema` so connection setup asks only for the selected GitHub authentication method (`KKK-31`, requires Core `>=0.5.316`).
+- Added `authType` (`token` | `github_app`) selector with `visibleWhen` conditional fields in `configSchema` so connection setup asks only for the selected GitHub authentication method (`KKK-31`, requires Core `>=0.5.320`).
 
 ## [3.2.2] - 2026-12-01
 

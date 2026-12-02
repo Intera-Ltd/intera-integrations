@@ -6,8 +6,8 @@ Connects INTERA to a Zoho Inventory organization via a Zoho Self Client refresh 
 | --- | --- |
 | Catalog id | `intera.zoho-inventory` |
 | Runtime id | `intera-zoho-inventory-integration` |
-| Version | 3.4.2 |
-| INTERA Core | `>=0.5.316` |
+| Version | 3.5.0 |
+| INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |

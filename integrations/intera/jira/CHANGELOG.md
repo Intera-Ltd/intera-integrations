@@ -4,15 +4,15 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
-## [3.4.3] - 2026-12-02
+## [3.5.0] - 2026-12-02
 
 ### Added
 
-- Added `auth_type` (`oauth2` | `api_token`) selector with conditional `visible_when` fields in `deployment.settings` and full API-token Basic authentication support in `.NET` alongside Atlassian OAuth 2.0 (3LO) (`KKK-31`, requires Core `>=0.5.316`).
+- Added `auth_type` (`oauth2` | `api_token`, defaulting to `oauth2` to preserve existing OAuth 2.0 Jira installations on upgrade — whereas `intera.jira-service-management` defaults to `api_token`) with conditional `visible_when` fields in `deployment.settings` and full API-token Basic authentication support in `.NET` alongside Atlassian OAuth 2.0 (3LO) (`KKK-31`, requires Core `>=0.5.320`).
 
 ### Changed
 
-- Removed duplicate and low-level override fields (`redirect_uri`, `scopes`, `jql_scope`, OAuth `site_url`) from the Marketplace install form.
+- Kept deployment-level `jql_scope` and `issue_custom_fields` while removing low-level OAuth protocol overrides (`redirect_uri`, `scopes`, OAuth container `site_url`) from the Marketplace install form.
 
 ## [3.4.2] - 2026-12-01
 

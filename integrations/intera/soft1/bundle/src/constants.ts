@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-soft1-integration';
 export const INTEGRATION_NAME = 'EntersoftOne Soft1';
-export const INTEGRATION_VERSION = '3.2.2';
+export const INTEGRATION_VERSION = '3.3.0';
 
 export const DIRECT_API_KIND = 'direct_api';
 export const DATA_SOURCE_CAPABILITY = 'datasource';

@@ -6,7 +6,7 @@ Connects INTERA to Salesforce CRM via an OAuth 2.0 client-credentials Connected 
 | --- | --- |
 | Catalog id | `intera.salesforce` |
 | Runtime id | `intera-salesforce-integration` |
-| Version | 3.3.2 |
+| Version | 3.4.0 |
 | INTERA Core | `>=0.5.94` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |

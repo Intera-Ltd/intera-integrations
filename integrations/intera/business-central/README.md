@@ -6,7 +6,7 @@ Connects INTERA to Microsoft Dynamics 365 Business Central via Microsoft Entra I
 | --- | --- |
 | Catalog id | `intera.business-central` |
 | Runtime id | `intera-businesscentral-integration` |
-| Version | 3.2.2 |
+| Version | 3.3.0 |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |

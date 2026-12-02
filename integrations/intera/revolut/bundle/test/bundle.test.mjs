@@ -47,8 +47,8 @@ describe('revolut bundle contract', () => {
   it('exports manifest with zero manual configSchema fields, icon, dataSources, testConnection, and webhook hooks', () => {
     assert.equal(bundle.manifest.id, 'intera-revolut-integration');
     assert.equal(bundle.manifest.name, 'Revolut Business');
-    assert.equal(bundle.manifest.version, '3.5.2');
-    assert.equal(bundle.manifest.requires.core, '>=0.5.316');
+    assert.equal(bundle.manifest.version, '3.6.0');
+    assert.equal(bundle.manifest.requires.core, '>=0.5.320');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.manifest.capabilities, ['datasource', 'webhook']);
     assert.deepEqual(bundle.manifest.configSchema, []);

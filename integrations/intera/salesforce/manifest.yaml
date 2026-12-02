@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.salesforce
 name: Salesforce
-version: '3.3.2'
+version: '3.4.0'
 runtime_id: intera-salesforce-integration
 developer:
   id: intera

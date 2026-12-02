@@ -462,7 +462,7 @@ public sealed class JiraClient(
         }
     }
 
-    private static Exception Translate(HttpStatusCode status, string body, string url, bool useBasic)
+    internal static Exception Translate(HttpStatusCode status, string body, string url, bool useBasic)
     {
         var detail = DescribeError(body);
         var path = new Uri(url).AbsolutePath;
@@ -473,6 +473,8 @@ public sealed class JiraClient(
                 $"Jira refused Basic authentication for {path} ({detail}). Check Jira:Email and Jira:ApiToken."),
             HttpStatusCode.Unauthorized => new AtlassianAuthorizationException(
                 $"Jira refused this deployment's grant for {path} even after a refresh ({detail}). The grant may lack a scope this endpoint needs (Jira:Scopes) — authorise again: GET /oauth/authorize-url."),
+            HttpStatusCode.Forbidden when useBasic => new AtlassianAuthorizationException(
+                $"Jira refused {path} ({detail}). The API token's user has no access to this resource."),
             HttpStatusCode.Forbidden => new AtlassianAuthorizationException(
                 $"Jira refused {path} ({detail}). The user who authorised this deployment lacks the Jira permission it needs, or the grant lacks the scope."),
             HttpStatusCode.BadRequest or HttpStatusCode.NotFound => new AtlassianRequestException($"Jira refused {path}: {detail}", status),

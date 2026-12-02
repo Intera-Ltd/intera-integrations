@@ -2,12 +2,12 @@
 # Reference: docs/manifest-reference.md
 id: intera.jira-service-management
 name: Jira Service Management
-version: '1.0.1'
+version: '1.1.0'
 runtime_id: intera-jira-service-management-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.316'
+  intera_min: '0.5.320'
   integration_contract: 2
 categories: [customer-support]
 roles: [telecom, logistics, manufacturing, financial, marketplaces, b2b]
@@ -79,6 +79,36 @@ deployment:
       visible_when:
         setting: auth_type
         equals: [oauth2]
+    - name: service_desk_ids
+      label: Service Desk IDs or Project Keys
+      description: Optional comma-separated Service Desk IDs or project keys (e.g. SUP, ITSM) restricting all reads
+      kind: string
+      required: false
+      env: JSM__SERVICEDESKIDS
+    - name: jql_scope
+      label: Deployment JQL Scope
+      description: Optional JQL restriction ANDed onto every ticket query
+      kind: string
+      required: false
+      env: JSM__JQLSCOPE
+    - name: group_field
+      label: Responsible Support Group Custom Field
+      description: Optional Jira custom field ID or name mapped to tickets.group_id (left null when omitted)
+      kind: string
+      required: false
+      env: JSM__GROUPFIELD
+    - name: external_reference_field
+      label: Ticket External Reference Custom Field
+      description: Optional Jira custom field ID or name mapped to tickets.external_reference
+      kind: string
+      required: false
+      env: JSM__EXTERNALREFERENCEFIELD
+    - name: customer_external_reference_field
+      label: Organization External Reference Detail Field
+      description: Optional JSM organization detail field name mapped to organizations.external_reference
+      kind: string
+      required: false
+      env: JSM__CUSTOMEREXTERNALREFERENCEFIELD
     - name: ticket_custom_fields
       label: Ticket Custom Fields
       description: Optional comma-separated custom field IDs or names (or * for all) exposed on jsm_tickets

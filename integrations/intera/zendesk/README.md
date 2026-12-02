@@ -6,7 +6,7 @@ Connects INTERA to Zendesk Support via OAuth 2.0 (relayed automatically through 
 | --- | --- |
 | Catalog id | `intera.zendesk` |
 | Runtime id | `intera-zendesk-integration` |
-| Version | 4.3.3 |
+| Version | 4.4.0 |
 | INTERA Core | `>=0.5.177` |
 | Integration Contract | 2 |
 | Provides | `css@1.0.0` |

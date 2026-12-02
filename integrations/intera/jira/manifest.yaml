@@ -2,12 +2,12 @@
 # Reference: docs/manifest-reference.md
 id: intera.jira
 name: Jira
-version: '3.4.3'
+version: '3.5.0'
 runtime_id: intera-jira-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.316'
+  intera_min: '0.5.320'
   integration_contract: 2
 categories: [project-management]
 roles: [telecom, logistics, manufacturing, financial, marketplaces]
@@ -78,6 +78,12 @@ deployment:
       visible_when:
         setting: auth_type
         equals: [api_token]
+    - name: jql_scope
+      label: Deployment JQL Scope
+      description: Optional JQL restriction ANDed onto every issue query (e.g. project in (DEV, OPS))
+      kind: string
+      required: false
+      env: JIRA__JQLSCOPE
     - name: issue_custom_fields
       label: Issue Custom Fields
       description: Optional comma-separated custom field IDs or names (or * for all) exposed on jira_issues

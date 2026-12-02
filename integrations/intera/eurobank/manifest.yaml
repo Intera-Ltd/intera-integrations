@@ -2,12 +2,12 @@
 # Reference: docs/manifest-reference.md
 id: intera.eurobank
 name: Eurobank
-version: '3.2.2'
+version: '3.3.0'
 runtime_id: intera-eurobank-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.316'
+  intera_min: '0.5.320'
   integration_contract: 2
 categories: [banking, payment]
 roles: [financial, telecom, shipmanagement, logistics, manufacturing, marketplaces, farming, b2b]
@@ -38,7 +38,6 @@ deployment:
       description: Bank-issued mTLS certificate format (mandatory in production, None in sandbox)
       kind: enum
       required: true
-      default: 'pem'
       env: EUROBANK__MTLSMODE
       options:
         - { value: pem, label: 'PEM Certificate + Private Key' }

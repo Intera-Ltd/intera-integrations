@@ -6,7 +6,7 @@ Connects INTERA to Unleashed inventory, warehouse, purchasing, and sales operati
 | --- | --- |
 | Catalog id | `intera.unleashed` |
 | Runtime id | `intera-unleashed-integration` |
-| Version | 3.2.2 |
+| Version | 3.3.0 |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |

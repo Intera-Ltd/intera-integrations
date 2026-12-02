@@ -6,8 +6,8 @@ Connects INTERA to Jira Service Management Cloud (`/rest/servicedeskapi/*` and `
 | --- | --- |
 | Catalog id | `intera.jira-service-management` |
 | Runtime id | `intera-jira-service-management-integration` |
-| Version | 1.0.1 |
-| INTERA Core | `>=0.5.316` |
+| Version | 1.1.0 |
+| INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | Provides | `css@1.0.0` |
 | License | Apache-2.0 |
@@ -25,6 +25,11 @@ INTERA Core automatically provisions `INTERA_SERVICE_TOKEN` and `INTERA_SERVICE_
 | `api_token` | `JSM__APITOKEN` | `secret` | when `api_token` | Atlassian API token |
 | `client_id` | `JSM__CLIENTID` | `string` | when `oauth2` | Atlassian 3LO app Client ID |
 | `client_secret` | `JSM__CLIENTSECRET` | `secret` | when `oauth2` | Atlassian 3LO app Client Secret |
+| `service_desk_ids` | `JSM__SERVICEDESKIDS` | `string` | no | Deployment-level Service Desk IDs or project keys restricting all reads |
+| `jql_scope` | `JSM__JQLSCOPE` | `string` | no | Deployment-level JQL restriction ANDed onto every ticket query |
+| `group_field` | `JSM__GROUPFIELD` | `string` | no | Jira custom field ID or name mapped to `tickets.group_id` (`css@1.0.0`) |
+| `external_reference_field` | `JSM__EXTERNALREFERENCEFIELD` | `string` | no | Jira custom field ID or name mapped to `tickets.external_reference` (`css@1.0.0`) |
+| `customer_external_reference_field` | `JSM__CUSTOMEREXTERNALREFERENCEFIELD` | `string` | no | JSM organization detail field name mapped to `organizations.external_reference` (`css@1.0.0`) |
 | `ticket_custom_fields` | `JSM__TICKETCUSTOMFIELDS` | `string` | no | Custom fields exposed on `jsm_tickets` (`*` or comma-separated IDs/names) |
 
 ## Connection configuration (`configSchema`)

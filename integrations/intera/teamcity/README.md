@@ -6,7 +6,7 @@ Connects INTERA to JetBrains TeamCity via personal access token authentication (
 | --- | --- |
 | Catalog id | `intera.teamcity` |
 | Runtime id | `intera-teamcity-integration` |
-| Version | 3.2.2 |
+| Version | 3.3.0 |
 | Integration Contract | 2 |
 | License | Apache-2.0 |
 | Deployment | Docker (`port: 8080`, `health_path: /health`) |

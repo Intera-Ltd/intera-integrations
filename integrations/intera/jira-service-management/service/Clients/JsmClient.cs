@@ -593,7 +593,7 @@ public sealed class JsmClient(
         }
     }
 
-    private static Exception Translate(HttpStatusCode status, string body, string url, bool useBasic)
+    internal static Exception Translate(HttpStatusCode status, string body, string url, bool useBasic)
     {
         var detail = DescribeError(body);
         var path = new Uri(url).AbsolutePath;
@@ -604,6 +604,8 @@ public sealed class JsmClient(
                 $"Jira Service Management refused Basic authentication for {path} ({detail}). Check Jsm:Email and Jsm:ApiToken."),
             HttpStatusCode.Unauthorized => new AtlassianAuthorizationException(
                 $"Jira Service Management refused this deployment's OAuth grant for {path} even after a refresh ({detail}). The grant may lack a required scope (Jsm:Scopes) — authorise again: GET /oauth/authorize-url."),
+            HttpStatusCode.Forbidden when useBasic => new AtlassianAuthorizationException(
+                $"Jira Service Management refused {path} ({detail}). The API token's user has no access to this resource."),
             HttpStatusCode.Forbidden => new AtlassianAuthorizationException(
                 $"Jira Service Management refused {path} ({detail}). The authenticated account lacks the required Jira/Service Desk permission, or the OAuth grant lacks the scope."),
             HttpStatusCode.BadRequest or HttpStatusCode.NotFound => new AtlassianRequestException(

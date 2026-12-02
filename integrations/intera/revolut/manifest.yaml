@@ -2,12 +2,12 @@
 # Reference: docs/manifest-reference.md
 id: intera.revolut
 name: Revolut Business
-version: '3.5.2'
+version: '3.6.0'
 runtime_id: intera-revolut-integration
 developer:
   id: intera
 compatibility:
-  intera_min: '0.5.316'
+  intera_min: '0.5.320'
   integration_contract: 2
 categories: [banking, payment]
 roles: [financial, telecom, shipmanagement, logistics, manufacturing, marketplaces, farming, b2b]

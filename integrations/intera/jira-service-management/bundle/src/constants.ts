@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-jira-service-management-integration';
 export const INTEGRATION_NAME = 'Jira Service Management';
-export const INTEGRATION_VERSION = '1.0.1';
+export const INTEGRATION_VERSION = '1.1.0';
 
 export const DIRECT_API_KIND = 'direct_api';
 export const DATA_SOURCE_CAPABILITY = 'datasource';
