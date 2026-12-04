@@ -115,7 +115,7 @@ logs: never include secrets or raw upstream responses in them.
 
 Integrations that mutate records or invoke callbacks on the external system
 export `getOperations(): IIntegrationOperation[]` (requires INTERA Core
-`>=0.5.326`). One operation contract serves both:
+`>=0.5.363`). One operation contract serves both:
 
 1. **Interactive UI (`PAGES`, `operation_form`, `action_button`, row actions)** —
    Core renders fields, `datasource_lookup` pickers, confirmation dialogs, and

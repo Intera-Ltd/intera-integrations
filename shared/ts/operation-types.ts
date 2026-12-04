@@ -1,5 +1,5 @@
 /**
- * Unified Integration Operations contract (Integration Contract 2, INTERA Core >=0.5.326).
+ * Unified Integration Operations contract (Integration Contract 2, INTERA Core >=0.5.363).
  *
  * Symmetric to `IDataSource` on the read side: an integration exposes
  * `getOperations(): IIntegrationOperation[]` as the single mechanism for
@@ -181,6 +181,16 @@ export interface IIntegrationOperation extends IIntegrationOperationDescriptor {
     context: IOperationDynamicFieldsContext,
   ): Promise<IOperationFieldDescriptor[]>;
 
+  /**
+   * Optional pure canonicalizer invoked by `DataSync` after projecting a source
+   * row so `preview` and `apply` compare against the exact field values the
+   * target system will persist.
+   */
+  normalizePayload?(
+    payload: Record<string, unknown>,
+    touchedFields: readonly string[],
+  ): Record<string, unknown>;
+
   execute?(
     item: IOperationItemInput,
     context: IOperationContext,
@@ -192,27 +202,93 @@ export interface IIntegrationOperation extends IIntegrationOperationDescriptor {
   ): Promise<IOperationItemResult[]>;
 }
 
+export interface IInvokeOperationBatchOptions {
+  concurrency?: number;
+  /**
+   * Optional deadline (ms) enforced independently on EACH chunk (when
+   * `executeBatch` is implemented) or EACH item (when single-item `execute` is
+   * implemented). When the deadline elapses, the per-chunk/per-item
+   * `AbortSignal` passed via `context.signal` is aborted so in-flight HTTP/I/O
+   * stops immediately without failing already-completed chunks.
+   */
+  timeoutMs?: number;
+}
+
 export async function invokeIntegrationOperationBatch(
   operation: IIntegrationOperation,
   items: readonly IOperationItemInput[],
   context: IOperationContext,
-  options?: { concurrency?: number },
+  options?: IInvokeOperationBatchOptions,
 ): Promise<IOperationItemResult[]> {
   if (items.length === 0) {
     return [];
   }
 
   if (typeof operation.executeBatch === 'function') {
+    const executeBatchFn = operation.executeBatch.bind(operation);
     const chunkSize = Math.max(1, operation.maxBatchSize ?? items.length);
     const allResults: IOperationItemResult[] = [];
+
     for (let offset = 0; offset < items.length; offset += chunkSize) {
       const slice = items.slice(offset, offset + chunkSize);
-      const batchResults = await operation.executeBatch(slice, context);
-      for (const res of batchResults) {
-        allResults.push({
-          ...res,
-          index: offset + res.index,
-        });
+      if (context.signal?.aborted) {
+        for (let i = 0; i < slice.length; i += 1) {
+          allResults.push({
+            index: offset + i,
+            ok: false,
+            outcome: 'failed',
+            message: 'Operation aborted',
+          });
+        }
+        continue;
+      }
+
+      try {
+        const batchResults = await runWithSignalDeadline(
+          options?.timeoutMs,
+          context.signal,
+          (chunkSignal) =>
+            executeBatchFn(
+              slice,
+              chunkSignal ? { ...context, signal: chunkSignal } : context,
+            ),
+        );
+        const seenInChunk = new Set<number>();
+        for (const res of batchResults) {
+          if (
+            typeof res.index !== 'number' ||
+            res.index < 0 ||
+            res.index >= slice.length ||
+            seenInChunk.has(res.index)
+          ) {
+            continue;
+          }
+          seenInChunk.add(res.index);
+          allResults.push({
+            ...res,
+            index: offset + res.index,
+          });
+        }
+        for (let i = 0; i < slice.length; i += 1) {
+          if (!seenInChunk.has(i)) {
+            allResults.push({
+              index: offset + i,
+              ok: false,
+              outcome: 'failed',
+              message: 'Target integration omitted batch result for item',
+            });
+          }
+        }
+      } catch (err: unknown) {
+        const message = err instanceof Error ? err.message : String(err);
+        for (let i = 0; i < slice.length; i += 1) {
+          allResults.push({
+            index: offset + i,
+            ok: false,
+            outcome: 'failed',
+            message,
+          });
+        }
       }
     }
     return allResults;
@@ -241,7 +317,15 @@ export async function invokeIntegrationOperationBatch(
           continue;
         }
         try {
-          const single = await executeFn(items[currentIndex], context);
+          const single = await runWithSignalDeadline(
+            options?.timeoutMs,
+            context.signal,
+            (itemSignal) =>
+              executeFn(
+                items[currentIndex],
+                itemSignal ? { ...context, signal: itemSignal } : context,
+              ),
+          );
           results[currentIndex] = {
             ...single,
             index: currentIndex,
@@ -264,4 +348,49 @@ export async function invokeIntegrationOperationBatch(
   throw new Error(
     `Integration operation "${operation.id}" implements neither execute() nor executeBatch()`,
   );
+}
+
+async function runWithSignalDeadline<T>(
+  timeoutMs: number | undefined,
+  parentSignal: AbortSignal | undefined,
+  work: (signal?: AbortSignal) => Promise<T>,
+): Promise<T> {
+  if (timeoutMs === undefined || timeoutMs <= 0) {
+    return work(parentSignal);
+  }
+
+  const controller = new AbortController();
+  const onParentAbort = (): void => {
+    controller.abort(parentSignal?.reason);
+  };
+
+  if (parentSignal) {
+    if (parentSignal.aborted) {
+      controller.abort(parentSignal.reason);
+    } else {
+      parentSignal.addEventListener('abort', onParentAbort, { once: true });
+    }
+  }
+
+  let timerHandle: ReturnType<typeof setTimeout> | undefined;
+  const timeoutPromise = new Promise<never>((_, reject) => {
+    timerHandle = setTimeout(() => {
+      const timeoutErr = new Error(
+        `Integration operation timed out after ${timeoutMs}ms`,
+      );
+      controller.abort(timeoutErr);
+      reject(timeoutErr);
+    }, timeoutMs);
+  });
+
+  try {
+    return await Promise.race([work(controller.signal), timeoutPromise]);
+  } finally {
+    if (timerHandle !== undefined) {
+      clearTimeout(timerHandle);
+    }
+    if (parentSignal) {
+      parentSignal.removeEventListener('abort', onParentAbort);
+    }
+  }
 }

@@ -255,3 +255,72 @@ test('invokeIntegrationOperationBatch chunks executeBatch and bridges single-ite
     ],
   );
 });
+
+test('invokeIntegrationOperationBatch isolates chunk errors and per-chunk timeouts without losing earlier chunks', async () => {
+  let chunkCall = 0;
+  const seenSignals = [];
+  const flakyBatchOp = {
+    id: 'customers.upsert',
+    name: 'Upsert Customer',
+    kind: 'upsert',
+    maxBatchSize: 2,
+    inputFields: [],
+    async executeBatch(items, context) {
+      chunkCall += 1;
+      seenSignals.push(context.signal);
+      if (chunkCall === 2) {
+        throw new Error('Chunk 2 upstream 503');
+      }
+      if (chunkCall === 3) {
+        return new Promise((_resolve, reject) => {
+          context.signal?.addEventListener('abort', () => {
+            reject(new Error('Chunk 3 aborted'));
+          });
+        });
+      }
+      return items.map((item, index) => ({
+        index,
+        ok: true,
+        outcome: 'created',
+        externalReference: String(item.payload.code),
+      }));
+    },
+  };
+
+  const ctx = {
+    userId: 'u1',
+    email: 'u1@intera.local',
+    roles: ['admin'],
+    caller: 'data_sync',
+    licenseGuid: null,
+    auditId: 'aud-2',
+    instanceId: 'inst-1',
+    instanceSlug: 'acme',
+    config: {},
+  };
+
+  const res = await shared.invokeIntegrationOperationBatch(
+    flakyBatchOp,
+    [
+      { idempotencyKey: 'k1', payload: { code: 'C1' } },
+      { idempotencyKey: 'k2', payload: { code: 'C2' } },
+      { idempotencyKey: 'k3', payload: { code: 'C3' } },
+      { idempotencyKey: 'k4', payload: { code: 'C4' } },
+      { idempotencyKey: 'k5', payload: { code: 'C5' } },
+    ],
+    ctx,
+    { timeoutMs: 25 },
+  );
+
+  assert.equal(res.length, 5);
+  assert.equal(res[0].ok, true);
+  assert.equal(res[0].externalReference, 'C1');
+  assert.equal(res[1].ok, true);
+  assert.equal(res[1].externalReference, 'C2');
+  assert.equal(res[2].ok, false);
+  assert.equal(res[2].message, 'Chunk 2 upstream 503');
+  assert.equal(res[3].ok, false);
+  assert.equal(res[3].message, 'Chunk 2 upstream 503');
+  assert.equal(res[4].ok, false);
+  assert.equal(seenSignals[2]?.aborted, true);
+});
