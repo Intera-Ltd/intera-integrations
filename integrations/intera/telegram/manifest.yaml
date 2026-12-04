@@ -13,7 +13,7 @@ compatibility:
   intera_min: '0.5.273'
   integration_contract: 2
 categories: [monitoring]
-# No data sources, metrics, assets, widgets or writeback: the bundle exports a
+# No data sources, metrics, assets, widgets or operations: the bundle exports a
 # messaging transport provider only, which has no capability flag yet.
 license: Apache-2.0
 deployment:

@@ -24,10 +24,11 @@ Top-level exports Core reads:
 | `manifest` | yes | Runtime manifest, below |
 | `dataSources` | for data | Array of data sources |
 | `getDataSources()` | recommended | Returns the same array |
+| `getOperations()` | for writes / DataSync | Returns `IIntegrationOperation[]` (unified interactive & 1-way sync write operations) |
 | `testConnection(context)` | no | "Test connection" button in INTERA |
 
 The contract has more extension points (inbound webhooks, integration events,
-write-back actions, widgets, messaging transports). They will get their own
+widgets, messaging transports). They will get their own
 templates here; ask in an issue if you need one now.
 
 ## Runtime manifest
@@ -49,7 +50,7 @@ export const manifest = {
 ```
 
 - `kind`: `readonly_api` for integrations that only read, `direct_api` when
-  they also act on the external system.
+  they also act on the external system (`capabilities: ['datasource', 'operation']` in the runtime manifest, `capabilities: { datasources: true, operations: true }` in `manifest.yaml`).
 - `configSchema[].kind`: `string`, `number`, `boolean`, `enum` (with
   `options`) or `secret`. Secrets are stored encrypted and decrypted only when
   Core calls the bundle.
@@ -109,6 +110,56 @@ export async function testConnection(context: {
 
 The `detail` and error messages are shown to the administrator and may reach
 logs: never include secrets or raw upstream responses in them.
+
+## Operations (writes and 1-way DataSync targets)
+
+Integrations that mutate records or invoke callbacks on the external system
+export `getOperations(): IIntegrationOperation[]` (requires INTERA Core
+`>=0.5.326`). One operation contract serves both:
+
+1. **Interactive UI (`PAGES`, `operation_form`, `action_button`, row actions)** —
+   Core renders fields, `datasource_lookup` pickers, confirmation dialogs, and
+   role ACLs directly from `inputFields` (plus optional runtime
+   `getDynamicFields(context)`).
+2. **Universal 1-way `DataSync` (`Integration A -> Integration B`)** — any
+   `upsert` / `close` operation declaring `entity: { key, label?, readDatasourceId?, identityField? }`
+   automatically appears as a target entity in `/admin/data-sync` with
+   `data_sync_identity_map`, per-definition `SHA-256` payload deduplication,
+   declarative `sync_ref` foreign-key resolution (`ref_entity_key`), and
+   `target_authoritative` cutover locks.
+
+```ts
+export function getOperations(): IIntegrationOperation[] {
+  return [
+    {
+      id: 'customers.upsert',
+      name: 'Upsert Customer',
+      kind: 'upsert', // 'upsert' | 'create' | 'update' | 'close' | 'delete' | 'command'
+      entity: {
+        key: 'customers',
+        label: 'Customers',
+        readDatasourceId: 'customers',
+        identityField: 'id',
+      },
+      maxBatchSize: 200,
+      inputFields: [
+        { name: 'code', label: 'Code', type: 'text', required: true },
+        { name: 'name', label: 'Name', type: 'text', required: true },
+      ],
+      async executeBatch(items, context) {
+        // Implement either execute(item, context) or executeBatch(items, context).
+        // context.config holds decrypted connection settings; forward context.signal!
+        return items.map((item, index) => ({
+          index,
+          ok: true,
+          outcome: item.targetId ? 'updated' : 'created',
+          externalReference: item.targetId ?? 'new-id',
+        }));
+      },
+    },
+  ];
+}
+```
 
 ## Calling your service
 
