@@ -35,7 +35,7 @@ const PROVIDES = /^((?:[a-z0-9]+(?:\.[a-z0-9]+)*)|(?:[a-z][a-z0-9_]*))@(?:0|[1-9
 const CONTRACT_VERSIONS = [2];
 const TOP_LEVEL = ['id', 'name', 'version', 'runtime_id', 'developer', 'compatibility', 'categories', 'roles', 'capabilities', 'license', 'provides', 'deployment'];
 const COMPATIBILITY = ['intera', 'intera_min', 'intera_max', 'integration_contract'];
-const CAPABILITIES = ['datasources', 'metrics', 'external_assets', 'widgets', 'writeback'];
+const CAPABILITIES = ['datasources', 'metrics', 'external_assets', 'widgets', 'operations'];
 const DOCKER_KEYS = ['type', 'image', 'port', 'health_path', 'env', 'data_path', 'settings'];
 const SETTING_KEYS = ['name', 'label', 'description', 'kind', 'required', 'env', 'default', 'options', 'visible_when'];
 const SETTING_KINDS = ['string', 'secret', 'number', 'boolean', 'enum'];
@@ -501,6 +501,17 @@ function checkBuiltBundle(dir, manifest, problems, warnings) {
   const contract = runtime.compatibility?.integration_contract;
   if (contract !== undefined && contract !== manifest.compatibility?.integration_contract) {
     problems.push('bundle compatibility.integration_contract must equal the one in manifest.yaml');
+  }
+  const bundleRoot = mod.default && mod.default.manifest ? mod.default : mod;
+  if (bundleRoot.getOperations !== undefined) {
+    if (typeof bundleRoot.getOperations !== 'function') {
+      problems.push('bundle getOperations must be a function returning an array of operations');
+    } else {
+      const ops = bundleRoot.getOperations();
+      if (!Array.isArray(ops)) {
+        problems.push('bundle getOperations() must return an array');
+      }
+    }
   }
 }
 

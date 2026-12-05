@@ -246,3 +246,29 @@ test('INTERA_SERVICE_* variables are reserved in deployment.env and deployment.s
     assert.match(problem, /INTERA_SERVICE_\* are set by Core/);
   }
 });
+
+test('accepts capabilities.operations and rejects legacy capabilities.writeback', () => {
+  const validProblems = [];
+  checkManifest(
+    {
+      ...manifest({}),
+      capabilities: { datasources: true, operations: true },
+    },
+    validProblems,
+    [],
+    { release: false },
+  );
+  assert.deepEqual(validProblems, []);
+
+  const legacyProblems = [];
+  checkManifest(
+    {
+      ...manifest({}),
+      capabilities: { datasources: true, writeback: true },
+    },
+    legacyProblems,
+    [],
+    { release: false },
+  );
+  assert.deepEqual(legacyProblems, ['capabilities.writeback: unknown capability']);
+});
