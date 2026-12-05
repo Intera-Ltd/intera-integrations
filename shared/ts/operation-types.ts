@@ -1,5 +1,5 @@
 /**
- * Unified Integration Operations contract (Integration Contract 2, INTERA Core >=0.5.363).
+ * Unified Integration Operations contract (Integration Contract 2, INTERA Core >=0.6.0).
  *
  * Symmetric to `IDataSource` on the read side: an integration exposes
  * `getOperations(): IIntegrationOperation[]` as the single mechanism for
