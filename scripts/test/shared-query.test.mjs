@@ -170,3 +170,157 @@ test('normalizeDataQuery lifts groupBy, paging, timeZone, and weekStart', () => 
     weekStart: 'Monday',
   });
 });
+
+test('buildBetweenFilter and matchBetweenFilter round-trip inclusive calendar-day ranges and evaluate late-day timestamps', () => {
+  const filter = shared.buildBetweenFilter({
+    field: 'created_at',
+    from: '2026-03-10',
+    to: '2026-03-18',
+  });
+  assert.deepEqual(shared.matchBetweenFilter(filter), {
+    field: 'created_at',
+    from: '2026-03-10',
+    to: '2026-03-18',
+  });
+
+  const schema = shared.buildEvaluationSchema(
+    [
+      { name: 'id', type: 'number' },
+      { name: 'created_at', type: 'date' },
+    ],
+    1,
+    new Date('2026-03-20T00:00:00Z'),
+    'UTC',
+  );
+  const rows = [
+    { id: 1, created_at: '2026-03-09T23:59:59Z' },
+    { id: 2, created_at: '2026-03-10T00:00:00Z' },
+    { id: 3, created_at: '2026-03-18T21:45:00Z' },
+    { id: 4, created_at: '2026-03-19T00:00:00Z' },
+  ];
+  const matched = shared.executeInMemoryQuery(rows, { timeZone: 'UTC', filter }, schema);
+  assert.deepEqual(
+    matched.map((r) => r.id),
+    [2, 3],
+  );
+});
+
+test('invokeIntegrationOperationBatch chunks executeBatch and bridges single-item execute', async () => {
+  const batches = [];
+  const batchOp = {
+    id: 'customers.upsert',
+    name: 'Upsert Customer',
+    kind: 'upsert',
+    maxBatchSize: 2,
+    inputFields: [],
+    async executeBatch(items) {
+      batches.push(items.length);
+      return items.map((item, index) => ({
+        index,
+        ok: true,
+        outcome: 'created',
+        externalReference: String(item.payload.code),
+      }));
+    },
+  };
+
+  const ctx = {
+    userId: 'u1',
+    email: 'u1@intera.local',
+    roles: ['admin'],
+    caller: 'data_sync',
+    licenseGuid: null,
+    auditId: 'aud-1',
+    instanceId: 'inst-1',
+    instanceSlug: 'acme',
+    config: {},
+  };
+
+  const res = await shared.invokeIntegrationOperationBatch(
+    batchOp,
+    [
+      { idempotencyKey: 'k1', payload: { code: 'C1' } },
+      { idempotencyKey: 'k2', payload: { code: 'C2' } },
+      { idempotencyKey: 'k3', payload: { code: 'C3' } },
+    ],
+    ctx,
+  );
+  assert.deepEqual(batches, [2, 1]);
+  assert.deepEqual(
+    res.map((r) => [r.index, r.externalReference]),
+    [
+      [0, 'C1'],
+      [1, 'C2'],
+      [2, 'C3'],
+    ],
+  );
+});
+
+test('invokeIntegrationOperationBatch isolates chunk errors and per-chunk timeouts without losing earlier chunks', async () => {
+  let chunkCall = 0;
+  const seenSignals = [];
+  const flakyBatchOp = {
+    id: 'customers.upsert',
+    name: 'Upsert Customer',
+    kind: 'upsert',
+    maxBatchSize: 2,
+    inputFields: [],
+    async executeBatch(items, context) {
+      chunkCall += 1;
+      seenSignals.push(context.signal);
+      if (chunkCall === 2) {
+        throw new Error('Chunk 2 upstream 503');
+      }
+      if (chunkCall === 3) {
+        return new Promise((_resolve, reject) => {
+          context.signal?.addEventListener('abort', () => {
+            reject(new Error('Chunk 3 aborted'));
+          });
+        });
+      }
+      return items.map((item, index) => ({
+        index,
+        ok: true,
+        outcome: 'created',
+        externalReference: String(item.payload.code),
+      }));
+    },
+  };
+
+  const ctx = {
+    userId: 'u1',
+    email: 'u1@intera.local',
+    roles: ['admin'],
+    caller: 'data_sync',
+    licenseGuid: null,
+    auditId: 'aud-2',
+    instanceId: 'inst-1',
+    instanceSlug: 'acme',
+    config: {},
+  };
+
+  const res = await shared.invokeIntegrationOperationBatch(
+    flakyBatchOp,
+    [
+      { idempotencyKey: 'k1', payload: { code: 'C1' } },
+      { idempotencyKey: 'k2', payload: { code: 'C2' } },
+      { idempotencyKey: 'k3', payload: { code: 'C3' } },
+      { idempotencyKey: 'k4', payload: { code: 'C4' } },
+      { idempotencyKey: 'k5', payload: { code: 'C5' } },
+    ],
+    ctx,
+    { timeoutMs: 25 },
+  );
+
+  assert.equal(res.length, 5);
+  assert.equal(res[0].ok, true);
+  assert.equal(res[0].externalReference, 'C1');
+  assert.equal(res[1].ok, true);
+  assert.equal(res[1].externalReference, 'C2');
+  assert.equal(res[2].ok, false);
+  assert.equal(res[2].message, 'Chunk 2 upstream 503');
+  assert.equal(res[3].ok, false);
+  assert.equal(res[3].message, 'Chunk 2 upstream 503');
+  assert.equal(res[4].ok, false);
+  assert.equal(seenSignals[2]?.aborted, true);
+});
