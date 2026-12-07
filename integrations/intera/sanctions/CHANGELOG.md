@@ -4,6 +4,12 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.1] - 2026-12-07
+
+### Fixed
+
+- A list whose host name does not resolve in Core (`EAI_AGAIN` / `ENOTFOUND`) is downloaded again over IPv4 only. On Alpine-based Core behind Docker's DNS the UK Sanctions List (`sanctionslist.fcdo.gov.uk`) failed with `fetch failed`: the AAAA lookup errors and musl drops the IPv4 answer with it.
+
 ## [1.4.0] - 2026-12-07
 
 ### Added

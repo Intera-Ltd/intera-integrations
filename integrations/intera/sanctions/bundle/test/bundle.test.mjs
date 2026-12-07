@@ -1,5 +1,6 @@
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
+import { createServer } from 'node:http';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
@@ -80,7 +81,7 @@ describe('sanctions bundle contract', () => {
     assert.equal(typeof distBundle.testConnection, 'function');
     assert.equal(bundle.manifest.id, 'intera-sanctions-integration');
     assert.equal(bundle.manifest.name, 'SanctionsCheck');
-    assert.equal(bundle.manifest.version, '1.4.0');
+    assert.equal(bundle.manifest.version, '1.4.1');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.getDataSources(), bundle.dataSources);
     assert.equal(typeof bundle.testConnection, 'function');
@@ -327,5 +328,80 @@ describe('sanctions bundle contract', () => {
     );
     controller.abort(new Error('request timed out'));
     await assert.rejects(pending, /request timed out/);
+  });
+});
+
+describe('IPv4-only fallback when the host name does not resolve', () => {
+  const dnsFailure = (code) => {
+    const error = new TypeError('fetch failed');
+    error.cause = Object.assign(new Error(`getaddrinfo ${code} list.example`), { code });
+    return error;
+  };
+
+  const withServer = async (handler, run) => {
+    const server = createServer(handler);
+    await new Promise((resolve) => server.listen(0, '127.0.0.1', resolve));
+    const { port } = server.address();
+    try {
+      await run(`http://127.0.0.1:${port}`);
+    } finally {
+      await new Promise((resolve) => server.close(resolve));
+    }
+  };
+
+  it('downloads over IPv4 after EAI_AGAIN and follows a redirect', async () => {
+    globalThis.fetch = async () => {
+      throw dnsFailure('EAI_AGAIN');
+    };
+    await withServer(
+      (req, res) => {
+        if (req.url === '/start') {
+          res.writeHead(302, { location: '/list.xml' });
+          res.end();
+          return;
+        }
+        res.writeHead(200, { 'content-type': 'application/xml' });
+        res.end(SAMPLE_XML);
+      },
+      async (base) => {
+        assert.equal(await downloadText(`${base}/start`), SAMPLE_XML);
+      },
+    );
+  });
+
+  it('keeps the size limit and the HTTP status check on the IPv4 path', async () => {
+    globalThis.fetch = async () => {
+      throw dnsFailure('ENOTFOUND');
+    };
+    await withServer(
+      (req, res) => {
+        if (req.url === '/big') {
+          res.writeHead(200);
+          res.end('x'.repeat(2_048));
+          return;
+        }
+        res.writeHead(503);
+        res.end();
+      },
+      async (base) => {
+        await assert.rejects(downloadText(`${base}/big`, 1_024), /exceeds the 1024-byte size limit/);
+        await assert.rejects(downloadText(`${base}/down`), /answered HTTP 503/);
+      },
+    );
+  });
+
+  it('does not retry other network errors', async () => {
+    let attempts = 0;
+    globalThis.fetch = async () => {
+      attempts++;
+      const error = new TypeError('fetch failed');
+      error.cause = Object.assign(new Error('connect ECONNREFUSED'), { code: 'ECONNREFUSED' });
+      throw error;
+    };
+    await assert.rejects(
+      downloadText('http://127.0.0.1:9/list.xml'),
+      /Could not download the sanctions list from 127\.0\.0\.1:9: fetch failed/,
+    );
+    assert.equal(attempts, 1);
   });
 });
