@@ -25,6 +25,7 @@ export async function testConnection(
     }
     parts.push(
       `${list.name}: ${loaded.entityCount} subjects, ${loaded.rows.length} names, ` +
+        `${loaded.imoRows.length} IMO numbers, ` +
         `generated ${loaded.generatedAt ?? 'at an unstated time'}`,
     );
   }

@@ -9,6 +9,12 @@ import type { SanctionsRecord } from '../types';
 /** A parsed list, as every data source of this package reads it. */
 export interface ISanctionsList {
   rows: SanctionsRecord[];
+  /**
+   * One row per listed subject and IMO number — the same subjects as `rows`,
+   * cut by IMO instead of by name, so a key match on one IMO needs neither the
+   * name variants nor splitting a "; "-joined column.
+   */
+  imoRows: SanctionsRecord[];
   /** Distinct listed subjects, for the connection test's one-line summary. */
   entityCount: number;
   /** When the publisher generated the file — not when it was downloaded. */
