@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-sanctions-integration';
 export const INTEGRATION_NAME = 'SanctionsCheck';
-export const INTEGRATION_VERSION = '1.3.0';
+export const INTEGRATION_VERSION = '1.4.0';
 
 export const DIRECT_API_KIND = 'readonly_api' as const;
 export const DATA_SOURCE_CAPABILITY = 'datasource';
@@ -41,6 +41,36 @@ export const EU_SANCTIONS_IMO_SOURCE_DESCRIPTION =
   'numbers only for a few dozen subjects, mostly shipping companies; vessels ' +
   'designated in the acts themselves are not part of it.';
 
+/** Optional override of the OFAC SDN file's address; empty means {@link OFAC_SDN_XML_URL}. */
+export const OFAC_LIST_URL_CONFIG_FIELD = 'ofac_list_url';
+
+/**
+ * OFAC's Specially Designated Nationals list from the Sanctions List Service,
+ * the plain `SDN.XML` export (~30 MB). Public, no account.
+ */
+export const OFAC_SDN_XML_URL =
+  'https://sanctionslistservice.ofac.treas.gov/api/PublicationPreview/exports/SDN.XML';
+
+/** Optional override of the UK list's address; empty means {@link UK_SANCTIONS_LIST_XML_URL}. */
+export const UK_LIST_URL_CONFIG_FIELD = 'uk_list_url';
+
+/**
+ * The UK Sanctions List, published by the FCDO, as XML (~22 MB). Public, no
+ * account.
+ */
+export const UK_SANCTIONS_LIST_XML_URL =
+  'https://sanctionslist.fcdo.gov.uk/docs/UK-Sanctions-List.xml';
+
+export const SANCTIONED_VESSELS_SOURCE_ID = 'sanctioned_vessels';
+export const SANCTIONED_VESSELS_SOURCE_NAME = 'Sanctioned vessels';
+export const SANCTIONED_VESSELS_SOURCE_DESCRIPTION =
+  'Ships designated on the OFAC SDN list and the UK Sanctions List, one row ' +
+  'per IMO number per list: a ship on both lists is two rows with different ' +
+  '`list_source`. Match a fleet by `imo` (7 digits, no "IMO" prefix). The EU ' +
+  'ship list (Annex XLII to Regulation 833/2014) has no machine-readable ' +
+  'export and is not included. Downloaded once a day — `list_generated_at` ' +
+  'says how current each list is.';
+
 /**
  * How long a downloaded list is served before it is fetched again. The spec
  * asks for a daily refresh; the Commission publishes whenever an act changes,
@@ -63,7 +93,7 @@ export const LIST_RETRY_INTERVAL_MS = 15 * 60 * 1000;
  */
 export const LIST_MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
-/** The EU file is ~25 MB and arrives in a few seconds; this is the ceiling. */
+/** The files are 22–30 MB and arrive in a few seconds; this is the ceiling. */
 export const DOWNLOAD_TIMEOUT_MS = 120_000;
 
 /** Maximum response size accepted when downloading a sanctions export (64 MiB). */

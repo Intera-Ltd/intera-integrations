@@ -6,3 +6,5 @@ export {
   LIST_REFRESH_INTERVAL_MS,
   LIST_RETRY_INTERVAL_MS,
 } from '../src/constants';
+export { readOfacVessels } from '../src/lists/ofac/ofac-sdn-vessels';
+export { readUkVessels } from '../src/lists/uk/uk-sanctions-vessels';

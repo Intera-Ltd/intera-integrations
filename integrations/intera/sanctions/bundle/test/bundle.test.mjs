@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import { createRequire } from 'node:module';
 import { afterEach, beforeEach, describe, it } from 'node:test';
 
@@ -79,7 +80,7 @@ describe('sanctions bundle contract', () => {
     assert.equal(typeof distBundle.testConnection, 'function');
     assert.equal(bundle.manifest.id, 'intera-sanctions-integration');
     assert.equal(bundle.manifest.name, 'SanctionsCheck');
-    assert.equal(bundle.manifest.version, '1.3.0');
+    assert.equal(bundle.manifest.version, '1.4.0');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.getDataSources(), bundle.dataSources);
     assert.equal(typeof bundle.testConnection, 'function');
@@ -291,8 +292,18 @@ describe('sanctions bundle contract', () => {
 
   it('supports testConnection happy path', async () => {
     const url = nextUrl();
+    const fixture = (name) => readFileSync(new URL(`./fixtures/${name}`, import.meta.url), 'utf8');
+    respond = (requested) => {
+      if (requested.includes('/sdn-')) return new Response(fixture('ofac-sdn-excerpt.xml'), { status: 200 });
+      if (requested.includes('/uk-')) return new Response(fixture('uk-sanctions-list-excerpt.xml'), { status: 200 });
+      return new Response(SAMPLE_XML, { status: 200 });
+    };
     const res = await bundle.testConnection({
-      config: { eu_list_url: url },
+      config: {
+        eu_list_url: url,
+        ofac_list_url: `https://sanctions.example.test/sdn-${seq}.xml`,
+        uk_list_url: `https://sanctions.example.test/uk-${seq}.xml`,
+      },
       instanceId: null,
       instanceSlug: null,
     });

@@ -4,6 +4,17 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [1.4.0] - 2026-12-07
+
+### Added
+
+- `sanctioned_vessels` data source: ships of the OFAC SDN list and of the UK Sanctions List, one row per IMO number per list, keyed by (`imo`, `list_source`). Use it to screen a fleet by IMO number: the EU list has no vessel entries.
+- `ofac_list_url` and `uk_list_url` configuration fields to override the download addresses.
+
+### Changed
+
+- The connection test also downloads and checks the OFAC and UK files.
+
 ## [1.3.0] - 2026-12-07
 
 ### Added
