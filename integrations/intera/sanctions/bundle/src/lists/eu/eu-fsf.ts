@@ -1,9 +1,9 @@
-import { MULTI_VALUE_SEPARATOR } from '../../constants';
 import type { IDataSourceFieldDescriptor, SanctionsRecord } from '../../types';
 import { COMMON_FIELDS } from '../common-fields';
 import { downloadText } from '../download';
 import type { ISanctionsList } from '../list-cache';
 import { normalizeName } from '../names';
+import { blankToNull, detachString, joinValues } from '../text';
 import { childrenNamed, firstChild, parseXml, type IXmlElement } from '../xml';
 
 /**
@@ -20,7 +20,8 @@ import { childrenNamed, firstChild, parseXml, type IXmlElement } from '../xml';
  * listed as enterprises. The EU's vessel designations (e.g. Annex XLII to
  * Regulation 833/2014) are published in the acts themselves and are not part
  * of this file. So vessels are searchable here only through `imo_numbers`,
- * and only as far as the file happens to carry them.
+ * and only as far as the file happens to carry them; ships themselves are in
+ * the `sanctioned_vessels` source (OFAC and UK lists).
  */
 export const EU_LIST_SOURCE = 'EU';
 
@@ -366,27 +367,8 @@ function distinctValues(values: Array<string | undefined>): string[] {
   return [...seen];
 }
 
-/** Distinct non-blank values, in document order, or null for none. */
-function joinValues(values: Array<string | undefined>): string | null {
-  const distinct = distinctValues(values);
-  return distinct.length > 0 ? detachString(distinct.join(MULTI_VALUE_SEPARATOR)) : null;
-}
-
-function blankToNull(value: string | undefined): string | null {
-  const trimmed = value?.trim();
-  return trimmed ? detachString(trimmed) : null;
-}
-
 function parseFlag(value: string | undefined): boolean | null {
   if (value === 'true') return true;
   if (value === 'false') return false;
   return null;
-}
-
-/**
- * Allocates an independent V8 string so substrings sliced out of the 25 MB XML
- * source cannot retain the entire XML buffer via SlicedString parent pointers.
- */
-function detachString(value: string): string {
-  return value.length === 0 ? '' : Buffer.from(value, 'utf8').toString('utf8');
 }

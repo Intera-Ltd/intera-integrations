@@ -1,4 +1,4 @@
-import { SANCTIONS_LISTS, loadList } from './data-sources/sanctions-data-sources.source';
+import { ALL_LIST_FILES, loadList } from './data-sources/sanctions-data-sources.source';
 import type {
   IIntegrationTestConnectionContext,
   IIntegrationTestConnectionResult,
@@ -18,14 +18,17 @@ export async function testConnection(
   context: IIntegrationTestConnectionContext,
 ): Promise<IIntegrationTestConnectionResult> {
   const parts: string[] = [];
-  for (const list of SANCTIONS_LISTS) {
+  for (const list of ALL_LIST_FILES) {
     const loaded = await loadList(list, context.config);
     if (loaded.rows.length === 0) {
       throw new Error(`${list.name}: the file parsed but lists nobody`);
     }
     parts.push(
-      `${list.name}: ${loaded.entityCount} subjects, ${loaded.rows.length} names, ` +
-        `${loaded.imoRows.length} IMO numbers, ` +
+      `${list.name}: ${loaded.entityCount} subjects, ` +
+        `${loaded.rows.length} ${list.rowNoun}, ` +
+        // A vessel list is already one row per IMO number; a name list also
+        // has its IMO cut, worth its own count.
+        (loaded.imoRows === loaded.rows ? '' : `${loaded.imoRows.length} IMO numbers, `) +
         `generated ${loaded.generatedAt ?? 'at an unstated time'}`,
     );
   }

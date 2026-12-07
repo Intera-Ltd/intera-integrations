@@ -395,7 +395,7 @@ see [Licensing](CONTRIBUTING.md#licensing).
 | [OneDrive / SharePoint Excel](integrations/intera/onedrive-excel/) | `intera` | bundle-only | Excel (`.xlsx`) workbooks read from OneDrive for Business or SharePoint libraries via Microsoft Graph |
 | [Revolut Business](integrations/intera/revolut/) | `intera` | bundle + .NET 11 service | Revolut Business accounts, balances, exchange rates, and transactions via OAuth 2.0 with RSA JWT assertions |
 | [Salesforce](integrations/intera/salesforce/) | `intera` | bundle + .NET 11 service | Accounts, pipeline opportunities, support cases, tasks, events, and customer orders via SOQL |
-| [SanctionsCheck](integrations/intera/sanctions/) | `intera` | bundle-only | EU Consolidated List of Financial Sanctions downloaded daily and queried locally |
+| [SanctionsCheck](integrations/intera/sanctions/) | `intera` | bundle-only | EU Consolidated List of Financial Sanctions and OFAC / UK sanctioned vessels, downloaded daily and queried locally |
 | [Soft1 ERP](integrations/intera/soft1/) | `intera` | bundle + .NET 11 service | EntersoftOne Soft1 ERP customers, suppliers, items, commercial documents, lines, VAT, and ledger browsers |
 | [TeamCity](integrations/intera/teamcity/) | `intera` | bundle + .NET 11 service | JetBrains TeamCity build configurations, build health, and latest test occurrence metrics |
 | [Unleashed](integrations/intera/unleashed/) | `intera` | bundle + .NET 11 service | Unleashed warehouses, products, stock on hand, purchase/sales orders, shipments, transfers, and stock counts |

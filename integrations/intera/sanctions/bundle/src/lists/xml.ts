@@ -197,6 +197,21 @@ export function firstChild(
   return element.children.find((child) => child.name === name);
 }
 
+/** The text of the first child named `name`, if any. */
+export function childText(element: IXmlElement, name: string): string | undefined {
+  return firstChild(element, name)?.text;
+}
+
+/** The `item` children of the `list` child of `element` — `<list><item/>…</list>` — or none. */
+export function listItems(
+  element: IXmlElement,
+  list: string,
+  item: string,
+): IXmlElement[] {
+  const container = firstChild(element, list);
+  return container ? childrenNamed(container, item) : [];
+}
+
 /**
  * Decodes predefined XML entities and numeric character references.
  * Out-of-range code points and UTF-16 lone surrogates are replaced with U+FFFD
