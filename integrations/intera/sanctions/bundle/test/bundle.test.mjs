@@ -36,6 +36,26 @@ const realDateNow = Date.now;
 const nextUrl = () => `https://sanctions.example.test/list-${++seq}.xml`;
 const context = (config, extra = {}) => ({ userId: 'u1', roles: ['admin'], config, ...extra });
 const euSource = () => bundle.dataSources.find((s) => s.id === 'eu_sanctions_list');
+const imoSource = () => bundle.dataSources.find((s) => s.id === 'eu_sanctions_imo');
+
+const MULTI_IMO_XML = `<?xml version="1.0" encoding="UTF-8"?>
+<export generationDate="2026-08-05T00:00:00Z">
+  <sanctionEntity logicalId="5001" euReferenceNumber="EU.5001.1" designationDate="2026-02-01">
+    <subjectType code="enterprise" />
+    <regulation programme="RUS" numberTitle="2026/200" entryIntoForceDate="2026-02-03" />
+    <nameAlias logicalId="6001" wholeName="Fleet Holding LLC" strong="true" />
+    <nameAlias logicalId="6002" wholeName="Fleet Holding" strong="false" />
+    <identification identificationTypeCode="imo" number="9123456" />
+    <identification identificationTypeCode="imo" number="IMO 9234567" />
+    <identification identificationTypeCode="imo" number="9123456" />
+    <identification identificationTypeCode="regnumber" number="777" />
+    <remark>Shadow fleet operator</remark>
+  </sanctionEntity>
+  <sanctionEntity logicalId="5002" designationDate="2026-02-01">
+    <subjectType code="person" />
+    <nameAlias logicalId="6003" wholeName="No Imo Person" strong="true" />
+  </sanctionEntity>
+</export>`;
 
 beforeEach(() => {
   calls = [];
@@ -59,7 +79,7 @@ describe('sanctions bundle contract', () => {
     assert.equal(typeof distBundle.testConnection, 'function');
     assert.equal(bundle.manifest.id, 'intera-sanctions-integration');
     assert.equal(bundle.manifest.name, 'SanctionsCheck');
-    assert.equal(bundle.manifest.version, '1.2.2');
+    assert.equal(bundle.manifest.version, '1.3.0');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(bundle.getDataSources(), bundle.dataSources);
     assert.equal(typeof bundle.testConnection, 'function');
@@ -239,6 +259,36 @@ describe('sanctions bundle contract', () => {
     await assert.rejects(downloadText(url, 1_024), /exceeds the 1024-byte size limit/);
   });
 
+  it('serves one eu_sanctions_imo row per subject and IMO number from the same download', async () => {
+    respond = () => new Response(MULTI_IMO_XML, { status: 200 });
+    const url = nextUrl();
+
+    const rows = await imoSource().getData({ orderBy: [{ field: 'imo', direction: 'asc' }] }, context({ eu_list_url: url }));
+    assert.deepEqual(
+      rows.map((row) => [row.imo_id, row.imo, row.primary_name, row.regulation_in_force_on, row.remark]),
+      [
+        ['5001:9123456', '9123456', 'Fleet Holding LLC', '2026-02-03', 'Shadow fleet operator'],
+        ['5001:9234567', '9234567', 'Fleet Holding LLC', '2026-02-03', 'Shadow fleet operator'],
+      ],
+    );
+
+    const found = await imoSource().getData(
+      { filter: { type: 'condition', field: 'imo', operator: 'IN', value: ['9234567', '1111111'] } },
+      context({ eu_list_url: url }),
+    );
+    assert.deepEqual(found.map((row) => row.entity_id), ['5001']);
+
+    const names = await euSource().getData({}, context({ eu_list_url: url }));
+    assert.equal(names.length, 3);
+    assert.equal(names[0].imo_numbers, '9123456; 9234567');
+    assert.equal(calls.length, 1);
+
+    const fieldNames = imoSource().fields.map((field) => field.name);
+    assert.equal(imoSource().fields.find((field) => field.identity)?.name, 'imo_id');
+    assert.ok(fieldNames.includes('regulation_in_force_on'));
+    assert.equal(new Set(fieldNames).size, fieldNames.length);
+  });
+
   it('supports testConnection happy path', async () => {
     const url = nextUrl();
     const res = await bundle.testConnection({
@@ -246,7 +296,7 @@ describe('sanctions bundle contract', () => {
       instanceId: null,
       instanceSlug: null,
     });
-    assert.match(res.detail, /1 subjects, 1 names/);
+    assert.match(res.detail, /1 subjects, 1 names, 1 IMO numbers/);
   });
 
   it('rejects malformed XML and non-2xx HTTP responses cleanly', async () => {

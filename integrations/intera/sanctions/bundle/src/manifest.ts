@@ -23,7 +23,8 @@ export const manifest: IIntegrationManifest = {
   description:
     'Official sanctions lists as datasources, downloaded straight from the ' +
     'publisher once a day and searched locally — no per-name request leaves ' +
-    'the host. Currently the EU Consolidated List of Financial Sanctions.',
+    'the host. Currently the EU Consolidated List of Financial Sanctions, ' +
+    'by name variant and by IMO number.',
   types: ['core'],
   configSchema: [
     {

@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-sanctions-integration';
 export const INTEGRATION_NAME = 'SanctionsCheck';
-export const INTEGRATION_VERSION = '1.2.2';
+export const INTEGRATION_VERSION = '1.3.0';
 
 export const DIRECT_API_KIND = 'readonly_api' as const;
 export const DATA_SOURCE_CAPABILITY = 'datasource';
@@ -31,6 +31,15 @@ export const EU_SANCTIONS_SOURCE_DESCRIPTION =
   'one row per name variant of a listed person or organisation. Search by ' +
   '`name` or `name_normalized`; count subjects with countDistinct(entity_id). ' +
   'Downloaded once a day — `list_generated_at` says how current the list is.';
+
+export const EU_SANCTIONS_IMO_SOURCE_ID = 'eu_sanctions_imo';
+export const EU_SANCTIONS_IMO_SOURCE_NAME = 'EU sanctions list — IMO numbers';
+export const EU_SANCTIONS_IMO_SOURCE_DESCRIPTION =
+  'The IMO numbers of the EU Consolidated List of Financial Sanctions, one row ' +
+  'per listed subject and IMO number, with the subject and its legal act. ' +
+  'Match vessels or shipping companies by `imo`. The EU file carries IMO ' +
+  'numbers only for a few dozen subjects, mostly shipping companies; vessels ' +
+  'designated in the acts themselves are not part of it.';
 
 /**
  * How long a downloaded list is served before it is fetched again. The spec

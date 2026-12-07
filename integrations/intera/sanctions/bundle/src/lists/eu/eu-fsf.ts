@@ -76,6 +76,44 @@ export const EU_FIELDS: IDataSourceFieldDescriptor[] = [
   },
 ];
 
+/**
+ * Columns of `eu_sanctions_imo`: one row per listed subject and IMO number.
+ * The subject columns keep the names and meaning they have in {@link EU_FIELDS},
+ * so a check can move from one source to the other without renaming.
+ */
+export const EU_IMO_FIELDS: IDataSourceFieldDescriptor[] = [
+  {
+    name: 'imo_id',
+    type: 'string',
+    label: 'Subject and IMO number (unique per row)',
+    identity: true,
+  },
+  {
+    name: 'imo',
+    type: 'string',
+    label: 'IMO number, digits only as the file gives them (company or ship)',
+  },
+  ...pickFields(COMMON_FIELDS, [
+    'entity_id',
+    'list_source',
+    'list_generated_at',
+    'subject_type',
+    'primary_name',
+    'programme',
+    'listed_on',
+    'remark',
+  ]),
+  ...pickFields(EU_FIELDS, [
+    'eu_reference_number',
+    'un_reference_number',
+    'regulation_number',
+    'regulation_type',
+    'regulation_published_on',
+    'regulation_in_force_on',
+    'regulation_url',
+  ]),
+];
+
 /** The FSF's subject kinds, in the vocabulary every list here shares. */
 const SUBJECT_TYPE_BY_CODE: Record<string, string> = {
   person: 'individual',
@@ -110,27 +148,34 @@ export function readEuList(xml: string): ISanctionsList {
 
   const generatedAt = blankToNull(root.attributes.generationDate);
   const rows: SanctionsRecord[] = [];
+  const imoRows: SanctionsRecord[] = [];
   let entityCount = 0;
   for (const child of root.children) {
     if (child.name === 'sanctionEntity') {
       entityCount += 1;
-      readEntity(child, generatedAt, rows);
+      readEntity(child, generatedAt, rows, imoRows);
       child.children.length = 0;
     }
   }
   root.children.length = 0;
-  return { rows, entityCount, generatedAt };
+  return { rows, imoRows, entityCount, generatedAt };
 }
 
 function readEntity(
   entity: IXmlElement,
   generatedAt: string | null,
   rows: SanctionsRecord[],
+  imoRows: SanctionsRecord[],
 ): void {
   const attributes = entity.attributes;
   const subjectCode = firstChild(entity, 'subjectType')?.attributes.code ?? '';
   const regulation = firstChild(entity, 'regulation');
   const aliases = childrenNamed(entity, 'nameAlias');
+  const imoNumbers = distinctValues(
+    childrenNamed(entity, 'identification')
+      .filter((id) => id.attributes.identificationTypeCode === 'imo')
+      .map((id) => imoNumber(id.attributes.number)),
+  );
 
   // Everything that belongs to the subject rather than to one of its names is
   // built once and shared by every row of the subject.
@@ -149,11 +194,7 @@ function readEntity(
     address_countries: joinValues(
       childrenNamed(entity, 'address').map(countryCode),
     ),
-    imo_numbers: joinValues(
-      childrenNamed(entity, 'identification')
-        .filter((id) => id.attributes.identificationTypeCode === 'imo')
-        .map((id) => id.attributes.number),
-    ),
+    imo_numbers: joinValues(imoNumbers),
     remark: joinValues(childrenNamed(entity, 'remark').map((r) => r.text)),
     eu_reference_number: blankToNull(attributes.euReferenceNumber),
     un_reference_number: blankToNull(attributes.unitedNationId),
@@ -194,6 +235,57 @@ function readEntity(
       function: blankToNull(alias.attributes.function),
     });
   }
+
+  for (const imo of imoNumbers) {
+    imoRows.push({
+      imo_id: `${shared.entity_id ?? ''}:${imo}`,
+      imo,
+      entity_id: shared.entity_id,
+      list_source: shared.list_source,
+      list_generated_at: shared.list_generated_at,
+      subject_type: shared.subject_type,
+      primary_name: shared.primary_name,
+      programme: shared.programme,
+      listed_on: shared.listed_on,
+      remark: shared.remark,
+      eu_reference_number: shared.eu_reference_number,
+      un_reference_number: shared.un_reference_number,
+      regulation_number: shared.regulation_number,
+      regulation_type: shared.regulation_type,
+      regulation_published_on: shared.regulation_published_on,
+      regulation_in_force_on: shared.regulation_in_force_on,
+      regulation_url: shared.regulation_url,
+    });
+  }
+}
+
+/**
+ * The number without an "IMO" prefix or inner spaces ("IMO 9123456" →
+ * "9123456"), so an exact match against a vessel register's plain digits
+ * finds it. Anything else is kept as written: a value that is not a clean
+ * number is the file's to fix, not ours to guess.
+ */
+function imoNumber(value: string | undefined): string | undefined {
+  const trimmed = value?.trim();
+  if (!trimmed) {
+    return undefined;
+  }
+  const withoutPrefix = trimmed.replace(/^IMO\b[\s:.#-]*/i, '');
+  const compact = withoutPrefix.replace(/\s+/g, '');
+  return /^\d+$/.test(compact) ? compact : withoutPrefix;
+}
+
+function pickFields(
+  fields: IDataSourceFieldDescriptor[],
+  names: string[],
+): IDataSourceFieldDescriptor[] {
+  return names.map((name) => {
+    const field = fields.find((candidate) => candidate.name === name);
+    if (field === undefined) {
+      throw new Error(`Unknown sanctions field ${name}`);
+    }
+    return field;
+  });
 }
 
 /**
@@ -262,16 +354,22 @@ function joinParts(parts: Array<string | undefined>): string | undefined {
   return present.length > 0 ? present.join(', ') : undefined;
 }
 
-/** Distinct non-blank values, in document order, or null for none. */
-function joinValues(values: Array<string | undefined>): string | null {
+/** Distinct non-blank trimmed values, in document order. */
+function distinctValues(values: Array<string | undefined>): string[] {
   const seen = new Set<string>();
   for (const value of values) {
     const trimmed = value?.trim();
     if (trimmed) {
-      seen.add(trimmed);
+      seen.add(detachString(trimmed));
     }
   }
-  return seen.size > 0 ? detachString([...seen].join(MULTI_VALUE_SEPARATOR)) : null;
+  return [...seen];
+}
+
+/** Distinct non-blank values, in document order, or null for none. */
+function joinValues(values: Array<string | undefined>): string | null {
+  const distinct = distinctValues(values);
+  return distinct.length > 0 ? detachString(distinct.join(MULTI_VALUE_SEPARATOR)) : null;
 }
 
 function blankToNull(value: string | undefined): string | null {

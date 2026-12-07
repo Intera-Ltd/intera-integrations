@@ -4,6 +4,17 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [1.3.0] - 2026-12-07
+
+### Added
+
+- `eu_sanctions_imo` data source: the IMO numbers of the EU list, one row per listed subject and IMO number, with the subject's name, programme, legal act and remarks. A reconciliation or filter can match a vessel register's `imo` against it directly: the source is a few dozen rows instead of tens of thousands of name variants, and needs no splitting of the `"; "`-joined `imo_numbers` column.
+
+### Changed
+
+- IMO numbers are read without an `IMO` prefix or inner spaces (`IMO 9123456` → `9123456`), in `imo_numbers` as well.
+- The connection test reports the number of IMO rows.
+
 ## [1.2.2] - 2026-12-01
 
 ### Added
