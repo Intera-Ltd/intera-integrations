@@ -1,6 +1,6 @@
 export const INTEGRATION_ID = 'intera-sanctions-integration';
 export const INTEGRATION_NAME = 'SanctionsCheck';
-export const INTEGRATION_VERSION = '1.4.0';
+export const INTEGRATION_VERSION = '1.4.1';
 
 export const DIRECT_API_KIND = 'readonly_api' as const;
 export const DATA_SOURCE_CAPABILITY = 'datasource';
@@ -95,6 +95,15 @@ export const LIST_MAX_STALE_MS = 7 * 24 * 60 * 60 * 1000;
 
 /** The files are 22–30 MB and arrive in a few seconds; this is the ceiling. */
 export const DOWNLOAD_TIMEOUT_MS = 120_000;
+
+/**
+ * `fetch` failures that mean the host name did not resolve: the download is
+ * then retried over IPv4 only (see `downloadText`).
+ */
+export const DNS_FALLBACK_ERROR_CODES: ReadonlySet<string> = new Set(['EAI_AGAIN', 'ENOTFOUND']);
+
+/** Redirects the IPv4-only download follows before giving up. */
+export const MAX_DOWNLOAD_REDIRECTS = 5;
 
 /** Maximum response size accepted when downloading a sanctions export (64 MiB). */
 export const MAX_DOWNLOAD_BYTES = 64 * 1024 * 1024;
