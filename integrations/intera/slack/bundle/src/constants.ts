@@ -27,8 +27,16 @@ export const BOT_TOKEN_PATTERN = /^xoxb-[A-Za-z0-9-]+$/;
 /** Slack Member ID: workspace user (`U...`) or Enterprise Grid user (`W...`). */
 export const SLACK_USER_ID_PATTERN = /^[UW][A-Z0-9]{6,32}$/;
 
-/** Timeout of a Slack Web API request. */
-export const REQUEST_TIMEOUT_MS = 20_000;
+/** Per-request timeout cap for a Slack Web API call. */
+export const REQUEST_TIMEOUT_MS = 15_000;
+/**
+ * Total time budget for a single hook call (`testTransport` / `sendMessage`),
+ * leaving headroom under Core's 30 s timeout so Core does not retry an
+ * in-flight delivery and produce duplicates.
+ */
+export const HOOK_BUDGET_MS = 25_000;
+/** Minimum remaining budget required to start a follow-up request or retry. */
+export const MIN_REQUEST_TIMEOUT_MS = 2_000;
 
 // HTTP 429 handling: wait Retry-After when short enough, at most N times.
 export const RATE_LIMIT_MAX_RETRIES = 2;
@@ -37,8 +45,8 @@ export const RATE_LIMIT_MAX_WAIT_SEC = 10;
 /** Upper bound on in-memory cached DM channel IDs per messaging process. */
 export const DM_CACHE_MAX_ENTRIES = 10_000;
 
-// Slack Block Kit & fallback text limits (UTF-16 code units).
-export const SLACK_HEADER_MAX_LENGTH = 150;
+// Slack mrkdwn & fallback text limits (UTF-16 code units).
+export const SLACK_TITLE_MAX_LENGTH = 300;
 export const SLACK_SECTION_MAX_LENGTH = 3000;
 export const SLACK_FALLBACK_MAX_LENGTH = 4000;
 export const TRUNCATION_MARK = '…';

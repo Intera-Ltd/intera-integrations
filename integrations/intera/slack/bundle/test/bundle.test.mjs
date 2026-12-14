@@ -8,6 +8,7 @@ const {
   bundle,
   manifest,
   buildSlackMessagePayload,
+  escapeAndTruncateMrkdwn,
   escapeSlackMrkdwn,
   truncateByCodePoints,
   createSlackTransport,
@@ -20,10 +21,14 @@ const SETTINGS = { bot_token: TOKEN, api_base_url: `${BASE}/` };
 const USER_ID = 'U0123456789';
 const OTHER_USER_ID = 'U0987654321';
 
-/** Slack Web API stub: returns answers in order and records every request. */
+/**
+ * Slack Web API stub: returns answers in order, records every request, and
+ * supports advancing a synthetic clock to verify total hook time budgets.
+ */
 function fakeApi(...answers) {
   const calls = [];
   const sleeps = [];
+  let currentMs = 1_000_000;
   const deps = {
     fetch: (input, init) => {
       const url = String(input);
@@ -35,6 +40,9 @@ function fakeApi(...answers) {
       });
       const answer = answers.shift();
       if (answer === undefined) throw new Error('Unexpected Slack API call');
+      if (typeof answer.advanceMs === 'number') {
+        currentMs += answer.advanceMs;
+      }
       if (answer instanceof Error) return Promise.reject(answer);
       return Promise.resolve(
         new Response(
@@ -51,28 +59,41 @@ function fakeApi(...answers) {
     },
     sleep: (ms) => {
       sleeps.push(ms);
+      currentMs += ms;
       return Promise.resolve();
     },
+    now: () => currentMs,
   };
-  return { hooks: createSlackTransport(deps), calls, sleeps, deps };
+  return {
+    hooks: createSlackTransport(deps),
+    calls,
+    sleeps,
+    deps,
+    advance: (ms) => {
+      currentMs += ms;
+    },
+  };
 }
 
-const ok = (body, headers = {}) => ({
+const ok = (body, headers = {}, extra = {}) => ({
   status: 200,
   headers,
   body: { ok: true, ...body },
+  ...extra,
 });
 
-const slackErr = (error, extra = {}, status = 200, headers = {}) => ({
+const slackErr = (error, extra = {}, status = 200, headers = {}, opts = {}) => ({
   status,
   headers,
   body: { ok: false, error, ...extra },
+  ...opts,
 });
 
-const rateLimited = (retryAfter, status = 429) => ({
+const rateLimited = (retryAfter, status = 429, extra = {}) => ({
   status,
   headers: retryAfter !== undefined ? { 'retry-after': String(retryAfter) } : {},
   body: { ok: false, error: 'ratelimited' },
+  ...extra,
 });
 
 const AUTH_OK = {
@@ -158,7 +179,7 @@ describe('testTransport', () => {
     assert.match(result.detail, /ACME Corporation/);
   });
 
-  it('rejects missing or malformed tokens and bad URLs before any API call', async () => {
+  it('rejects missing or malformed tokens and non-https URLs before any API call', async () => {
     const api = fakeApi();
     const missing = await api.hooks.testTransport({ globalSettings: {} }).catch((e) => e);
     assert.equal(missing.reason, 'credentials_invalid');
@@ -170,11 +191,17 @@ describe('testTransport', () => {
     assert.equal(badToken.reason, 'credentials_invalid');
     assert.match(badToken.message, /xoxb-/);
 
-    const badUrl = await api.hooks
+    const httpUrl = await api.hooks
+      .testTransport({ globalSettings: { bot_token: TOKEN, api_base_url: 'http://slack-api.test/api' } })
+      .catch((e) => e);
+    assert.equal(httpUrl.reason, 'address_invalid');
+    assert.match(httpUrl.message, /https:\/\//);
+
+    const ftpUrl = await api.hooks
       .testTransport({ globalSettings: { bot_token: TOKEN, api_base_url: 'ftp://x' } })
       .catch((e) => e);
-    assert.equal(badUrl.reason, 'address_invalid');
-    assert.match(badUrl.message, /http\(s\) URL/);
+    assert.equal(ftpUrl.reason, 'address_invalid');
+    assert.match(ftpUrl.message, /https:\/\//);
 
     assert.equal(api.calls.length, 0);
   });
@@ -231,6 +258,7 @@ describe('sendMessage', () => {
     );
     assert.deepEqual(api.calls[0].body, { users: USER_ID });
     assert.equal(api.calls[1].body.channel, 'D123456789');
+    assert.equal(api.calls[1].body.text, '[CRITICAL] Metric is critical');
     assert.equal(api.calls[1].body.unfurl_links, false);
     assert.equal(api.calls[1].body.unfurl_media, false);
     assert.equal(api.calls[1].body.attachments[0].color, '#B42828');
@@ -316,6 +344,30 @@ describe('sendMessage', () => {
     );
   });
 
+  it('skips stale-channel re-open as temporary when remaining time budget is insufficient', async () => {
+    const api = fakeApi(
+      ok({ channel: { id: 'D_OLD' } }),
+      ok({ channel: 'D_OLD', ts: '1.0' }),
+      slackErr('channel_not_found', {}, 200, {}, { advanceMs: 22_000 }),
+    );
+
+    await api.hooks.sendMessage({
+      globalSettings: SETTINGS,
+      userSettings: { slack_user_id: USER_ID },
+      message: MESSAGE,
+    });
+
+    const second = await api.hooks.sendMessage({
+      globalSettings: SETTINGS,
+      userSettings: { slack_user_id: USER_ID },
+      message: MESSAGE,
+    });
+    assert.equal(second.ok, false);
+    assert.equal(second.failure, 'temporary');
+    assert.match(second.error, /time budget/);
+    assert.equal(api.calls.length, 3);
+  });
+
   it('rejects missing or malformed slack_user_id as recipient failure without calling Slack', async () => {
     const api = fakeApi();
     const missing = await api.hooks.sendMessage({
@@ -365,7 +417,7 @@ describe('sendMessage', () => {
     });
   }
 
-  it('retries short HTTP 429 using Retry-After and gives up as temporary on long/repeated 429', async () => {
+  it('retries short HTTP 429 within the 25 s budget and skips waits that will not fit', async () => {
     const short = fakeApi(
       rateLimited(2),
       ok({ channel: { id: 'D123' } }),
@@ -381,6 +433,23 @@ describe('sendMessage', () => {
       { ok: true, externalReference: 'D123:9.9' },
     );
     assert.deepEqual(short.sleeps, [2000, 1000]);
+
+    // First call already burned 18 s of the 25 s budget; an 8 s Retry-After would exceed it.
+    const overBudget = fakeApi(
+      ok({ channel: { id: 'D123' } }, {}, { advanceMs: 18_000 }),
+      rateLimited(8),
+    );
+    const overResult = await overBudget.hooks.sendMessage({
+      globalSettings: SETTINGS,
+      userSettings: { slack_user_id: USER_ID },
+      message: MESSAGE,
+    });
+    assert.deepEqual(overResult, {
+      ok: false,
+      error: 'Slack rate limit reached. Retry after 8 s.',
+      failure: 'temporary',
+    });
+    assert.deepEqual(overBudget.sleeps, []);
 
     const long = fakeApi(rateLimited(60));
     const longResult = await long.hooks.sendMessage({
@@ -398,27 +467,40 @@ describe('sendMessage', () => {
 });
 
 describe('format', () => {
-  it('formats info, warning and critical severities with Block Kit, escaping and no interactive buttons', () => {
+  it('keeps only the escaped title in top-level text and puts body + link in the colored attachment without a duplicate header block', () => {
     const severities = [
       ['info', '#2850A0', 'INFO'],
       ['warning', '#D07800', 'WARNING'],
       ['critical', '#B42828', 'CRITICAL'],
     ];
     for (const [severity, color, label] of severities) {
-      const payload = buildSlackMessagePayload('D1', { ...MESSAGE, severity });
-      assert.equal(payload.attachments[0].color, color);
-      assert.ok(payload.text.startsWith(`[${label}] `));
-      const blocks = payload.attachments[0].blocks;
-      assert.equal(blocks[0].type, 'header');
-      assert.equal(blocks[0].text.text, `${label}: ${MESSAGE.title}`);
-      assert.equal(blocks[1].type, 'section');
+      const payload = buildSlackMessagePayload('D1', {
+        ...MESSAGE,
+        title: 'Alert <https://evil|Open in INTERA> & <!channel>',
+        severity,
+      });
       assert.equal(
-        blocks[1].text.text,
+        payload.text,
+        `[${label}] Alert &lt;https://evil|Open in INTERA&gt; &amp; &lt;!channel&gt;`,
+      );
+      assert.equal(payload.text.includes(MESSAGE.text), false);
+      assert.equal(payload.text.includes(MESSAGE.link), false);
+
+      assert.equal(payload.attachments[0].color, color);
+      const blocks = payload.attachments[0].blocks;
+      assert.equal(blocks.length, 2);
+      assert.equal(
+        blocks.some((b) => b.type === 'header'),
+        false,
+      );
+      assert.equal(blocks[0].type, 'section');
+      assert.equal(
+        blocks[0].text.text,
         'Revenue &lt;dropped&gt; &amp; *fell* below target &lt;!channel&gt;',
       );
-      assert.equal(blocks[2].type, 'context');
+      assert.equal(blocks[1].type, 'context');
       assert.equal(
-        blocks[2].elements[0].text,
+        blocks[1].elements[0].text,
         '<https://intera.example.com/events/1?a=b&amp;c=d|Open in INTERA>',
       );
       assert.equal(
@@ -430,21 +512,35 @@ describe('format', () => {
 
   it('drops absent or non-http(s) links', () => {
     const noLink = buildSlackMessagePayload('D1', { ...MESSAGE, link: null });
-    assert.equal(noLink.attachments[0].blocks.length, 2);
+    assert.equal(noLink.attachments[0].blocks.length, 1);
+    assert.equal(noLink.attachments[0].blocks[0].type, 'section');
 
     const jsLink = buildSlackMessagePayload('D1', {
       ...MESSAGE,
       link: 'javascript:alert(1)',
     });
-    assert.equal(jsLink.attachments[0].blocks.length, 2);
+    assert.equal(jsLink.attachments[0].blocks.length, 1);
   });
 
-  it('escapes mrkdwn characters and truncates without splitting surrogate pairs', () => {
+  it('never splits escaped HTML entities or surrogate pairs when truncating', () => {
     assert.equal(escapeSlackMrkdwn('a & <b> > c'), 'a &amp; &lt;b&gt; &gt; c');
+
+    // Without entity-aware truncation, cutting at 10 chars would leave "abcdefg&a…".
+    const cutEntity = escapeAndTruncateMrkdwn('abcdefg&hi', 10);
+    assert.equal(cutEntity, 'abcdefg…');
+    assert.ok(cutEntity.length <= 10);
+
+    const cutManyAmps = escapeAndTruncateMrkdwn('&'.repeat(50), 12);
+    assert.equal(cutManyAmps, '&amp;&amp;…');
+    assert.ok(cutManyAmps.length <= 12);
+
     const emojis = '🚀'.repeat(100);
-    const cut = truncateByCodePoints(emojis, 21);
-    assert.ok(cut.length <= 21);
-    assert.ok(cut.endsWith('…'));
-    assert.equal(cut, `${'🚀'.repeat(10)}…`);
+    const cutEmoji = truncateByCodePoints(emojis, 21);
+    assert.ok(cutEmoji.length <= 21);
+    assert.equal(cutEmoji, `${'🚀'.repeat(10)}…`);
+
+    const cutEscapedEmoji = escapeAndTruncateMrkdwn(`a&${'🚀'.repeat(20)}`, 10);
+    assert.ok(cutEscapedEmoji.length <= 10);
+    assert.equal(cutEscapedEmoji, 'a&amp;🚀…');
   });
 });

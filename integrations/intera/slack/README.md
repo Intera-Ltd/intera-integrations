@@ -28,7 +28,7 @@ Transport settings (filled in by an administrator):
 | Field | Kind | Required | Description |
 | --- | --- | --- | --- |
 | `bot_token` | `secret` | yes | Bot User OAuth Token (`xoxb-...`) from your Slack app. Stored encrypted by INTERA. |
-| `api_base_url` | `string` | no | Slack Web API base URL, `https://slack.com/api` by default. Change it only when routing through a proxy. |
+| `api_base_url` | `string` | no | Slack Web API base URL (`https://` only), `https://slack.com/api` by default. Change it only when routing through an HTTPS proxy. |
 
 User setting (filled in by each recipient in their profile):
 
@@ -67,12 +67,13 @@ enables the bot's Messages tab in read-only mode
 
 ## Notification format
 
-Messages use Slack Block Kit inside an attachment carrying a severity color
-bar (`info`, `warning`, `critical`), along with a top-level plain-text
-fallback for push notifications:
+Messages put the escaped severity and title line in top-level `text` and place
+the body and optional link inside a colored attachment card (`info`, `warning`,
+`critical`), avoiding duplicate rendering in Slack:
 
-- Special mrkdwn characters (`&`, `<`, `>`) are escaped so alert text cannot
-  inject Slack mentions or markup.
+- Special mrkdwn characters (`&`, `<`, `>`) are escaped in both top-level
+  `text` and attachment blocks, and truncation never splits surrogate pairs or
+  escaped entities (`&amp;`, `&lt;`, `&gt;`).
 - Automatic link and media unfurling are disabled (`unfurl_links: false`,
   `unfurl_media: false`).
 - When INTERA passes a public `http(s)` link, a plain navigation link
@@ -96,7 +97,9 @@ token. Both HTTP status codes and the JSON `ok` field are checked:
 - `temporary` (network errors, timeouts, HTTP 429 / `ratelimited`, HTTP 5xx,
   `internal_error`, `service_unavailable`): short rate limits
   (`Retry-After <= 10 s`) are retried after the requested pause (up to two
-  times); otherwise Core retries on its delivery schedule.
+  times) only while they fit within the 25 s total hook budget (leaving
+  headroom under Core's 30 s timeout); otherwise Core retries on its delivery
+  schedule.
 
 Connection test failures carry Core failure reason codes (`credentials_invalid`,
 `credentials_rejected`, `missing_scope`, `address_invalid`, `not_found`,

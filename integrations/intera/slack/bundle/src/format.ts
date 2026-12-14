@@ -2,8 +2,8 @@ import {
   OPEN_IN_INTERA_LABEL,
   SEVERITY_STYLES,
   SLACK_FALLBACK_MAX_LENGTH,
-  SLACK_HEADER_MAX_LENGTH,
   SLACK_SECTION_MAX_LENGTH,
+  SLACK_TITLE_MAX_LENGTH,
   TRUNCATION_MARK,
 } from './constants';
 import type { IMessagingTransportMessage } from './types';
@@ -16,14 +16,17 @@ export interface ISlackPostMessagePayload {
   attachments: Array<{
     color: string;
     fallback: string;
-    blocks: Array<Record<string, unknown>>;
+    blocks?: Array<Record<string, unknown>>;
   }>;
 }
 
 /**
- * Builds a Slack `chat.postMessage` payload with Block Kit inside a colored
- * attachment bar, plain-text fallback, escaped mrkdwn, disabled link unfurling,
- * and no interactive actions.
+ * Builds a Slack `chat.postMessage` payload:
+ * - Top-level `text` holds only the escaped severity + title line (Slack
+ *   renders top-level `text` above `attachments`, so body and link stay inside
+ *   the colored attachment card without duplicating the message).
+ * - Inside `attachments[0].blocks`: body `section` (escaped mrkdwn) and
+ *   optional non-interactive `Open in INTERA` `context` link.
  */
 export function buildSlackMessagePayload(
   channel: string,
@@ -34,33 +37,23 @@ export function buildSlackMessagePayload(
   const rawText = message.text.trim();
   const safeLink = safeHttpUrl(message.link);
 
-  const headerText = truncateByCodePoints(
-    `${style.label}: ${rawTitle}`,
-    SLACK_HEADER_MAX_LENGTH,
+  const titlePrefix = `[${style.label}] `;
+  const escapedTitle = escapeAndTruncateMrkdwn(
+    rawTitle,
+    Math.max(1, SLACK_TITLE_MAX_LENGTH - titlePrefix.length),
   );
-  const bodyMrkdwn = truncateByCodePoints(
-    escapeSlackMrkdwn(rawText || rawTitle),
-    SLACK_SECTION_MAX_LENGTH,
-  );
+  const topText = `${titlePrefix}${escapedTitle}`;
 
-  const blocks: Array<Record<string, unknown>> = [
-    {
-      type: 'header',
-      text: {
-        type: 'plain_text',
-        text: headerText,
-        emoji: false,
-      },
-    },
-    {
+  const blocks: Array<Record<string, unknown>> = [];
+  if (rawText !== '') {
+    blocks.push({
       type: 'section',
       text: {
         type: 'mrkdwn',
-        text: bodyMrkdwn,
+        text: escapeAndTruncateMrkdwn(rawText, SLACK_SECTION_MAX_LENGTH),
       },
-    },
-  ];
-
+    });
+  }
   if (safeLink !== null) {
     blocks.push({
       type: 'context',
@@ -73,28 +66,28 @@ export function buildSlackMessagePayload(
     });
   }
 
-  const fallbackParts = [`[${style.label}] ${rawTitle}`];
+  const fallbackParts = [topText];
   if (rawText !== '') {
-    fallbackParts.push(rawText);
+    fallbackParts.push(escapeSlackMrkdwn(rawText));
   }
   if (safeLink !== null) {
     fallbackParts.push(safeLink);
   }
-  const fallback = truncateByCodePoints(
+  const fallback = truncateEscapedMrkdwn(
     fallbackParts.join('\n'),
     SLACK_FALLBACK_MAX_LENGTH,
   );
 
   return {
     channel,
-    text: fallback,
+    text: topText,
     unfurl_links: false,
     unfurl_media: false,
     attachments: [
       {
         color: style.color,
         fallback,
-        blocks,
+        ...(blocks.length > 0 && { blocks }),
       },
     ],
   };
@@ -111,6 +104,30 @@ export function escapeSlackMrkdwn(text: string): string {
     .replace(/>/g, '&gt;');
 }
 
+/**
+ * Escapes mrkdwn and fits the result within `maxLength` UTF-16 code units
+ * without splitting surrogate pairs or HTML entities (`&amp;`, `&lt;`, `&gt;`).
+ */
+export function escapeAndTruncateMrkdwn(
+  text: string,
+  maxLength: number,
+): string {
+  const escaped = escapeSlackMrkdwn(text);
+  if (escaped.length <= maxLength) {
+    return escaped;
+  }
+  const limit = Math.max(0, maxLength - TRUNCATION_MARK.length);
+  let result = '';
+  for (const char of text) {
+    const piece = escapeMrkdwnChar(char);
+    if (result.length + piece.length > limit) {
+      break;
+    }
+    result += piece;
+  }
+  return `${result}${TRUNCATION_MARK}`;
+}
+
 /** Truncates to at most `maxLength` UTF-16 code units without splitting a surrogate pair. */
 export function truncateByCodePoints(text: string, maxLength: number): string {
   if (text.length <= maxLength) {
@@ -125,6 +142,31 @@ export function truncateByCodePoints(text: string, maxLength: number): string {
     result += char;
   }
   return `${result}${TRUNCATION_MARK}`;
+}
+
+function escapeMrkdwnChar(char: string): string {
+  if (char === '&') return '&amp;';
+  if (char === '<') return '&lt;';
+  if (char === '>') return '&gt;';
+  return char;
+}
+
+/**
+ * Truncates already-escaped mrkdwn without splitting `&amp;`, `&lt;`, `&gt;`
+ * or surrogate pairs.
+ */
+function truncateEscapedMrkdwn(escaped: string, maxLength: number): string {
+  if (escaped.length <= maxLength) {
+    return escaped;
+  }
+  const limit = Math.max(0, maxLength - TRUNCATION_MARK.length);
+  let cut = truncateByCodePoints(escaped, limit + TRUNCATION_MARK.length).slice(
+    0,
+    -TRUNCATION_MARK.length,
+  );
+  // Drop any trailing incomplete entity fragment (`&`, `&a`, `&am`, `&amp`, `&l`, `&lt`, `&g`, `&gt`).
+  cut = cut.replace(/&(?:a(?:mp?)?|l(?:t)?|g(?:t)?)?$/, '');
+  return `${cut}${TRUNCATION_MARK}`;
 }
 
 /** Allows only `http(s)` navigation links and escapes Slack link delimiters. */

@@ -1,5 +1,7 @@
 import {
   DM_CACHE_MAX_ENTRIES,
+  HOOK_BUDGET_MS,
+  MIN_REQUEST_TIMEOUT_MS,
   REQUEST_TIMEOUT_MS,
   REQUIRED_BOT_SCOPES,
   SLACK_USER_ID_PATTERN,
@@ -13,6 +15,7 @@ import {
 import { buildSlackMessagePayload } from './format';
 import {
   SlackApiError,
+  SlackNetworkError,
   callSlack,
   connectionOf,
   defaultSlackDeps,
@@ -67,6 +70,7 @@ export function createSlackTransport(
     connection: ISlackConnection,
     slackUserId: string,
     cacheKey: string,
+    deadlineMs: number,
   ): Promise<string> {
     const { data } = await callSlack<ISlackConversationsOpenResponse>(
       deps,
@@ -74,6 +78,7 @@ export function createSlackTransport(
       'conversations.open',
       { users: slackUserId },
       REQUEST_TIMEOUT_MS,
+      deadlineMs,
     );
     const channelId = data.channel?.id?.trim();
     if (!channelId) {
@@ -87,6 +92,7 @@ export function createSlackTransport(
     connection: ISlackConnection,
     channelId: string,
     payload: ReturnType<typeof buildSlackMessagePayload>,
+    deadlineMs: number,
   ): Promise<ISlackPostMessageResponse> {
     const { data } = await callSlack<ISlackPostMessageResponse>(
       deps,
@@ -94,12 +100,14 @@ export function createSlackTransport(
       'chat.postMessage',
       { ...payload, channel: channelId },
       REQUEST_TIMEOUT_MS,
+      deadlineMs,
     );
     return data;
   }
 
   return {
     async testTransport({ globalSettings }) {
+      const deadlineMs = deps.now() + HOOK_BUDGET_MS;
       try {
         const connection = connectionOf(globalSettings);
         const { data, scopes } = await callSlack<ISlackAuthTestResponse>(
@@ -108,6 +116,7 @@ export function createSlackTransport(
           'auth.test',
           {},
           REQUEST_TIMEOUT_MS,
+          deadlineMs,
         );
         if (scopes !== null) {
           const granted = new Set(scopes);
@@ -130,6 +139,7 @@ export function createSlackTransport(
     },
 
     async sendMessage({ globalSettings, userSettings, message }) {
+      const deadlineMs = deps.now() + HOOK_BUDGET_MS;
       let connection: ISlackConnection;
       try {
         connection = connectionOf(globalSettings);
@@ -157,7 +167,7 @@ export function createSlackTransport(
         const cachedChannelId = dmChannelCache.get(cacheKey);
         let channelId =
           cachedChannelId ??
-          (await openDmChannel(connection, slackUserId, cacheKey));
+          (await openDmChannel(connection, slackUserId, cacheKey, deadlineMs));
         let sent: ISlackPostMessageResponse;
 
         try {
@@ -165,6 +175,7 @@ export function createSlackTransport(
             connection,
             channelId,
             buildSlackMessagePayload(channelId, message),
+            deadlineMs,
           );
         } catch (error: unknown) {
           if (
@@ -173,11 +184,22 @@ export function createSlackTransport(
             STALE_CHANNEL_ERRORS.has(error.errorCode)
           ) {
             dmChannelCache.delete(cacheKey);
-            channelId = await openDmChannel(connection, slackUserId, cacheKey);
+            if (deadlineMs - deps.now() < MIN_REQUEST_TIMEOUT_MS * 2) {
+              throw new SlackNetworkError(
+                'Slack DM channel refresh exceeded the time budget',
+              );
+            }
+            channelId = await openDmChannel(
+              connection,
+              slackUserId,
+              cacheKey,
+              deadlineMs,
+            );
             sent = await postToChannel(
               connection,
               channelId,
               buildSlackMessagePayload(channelId, message),
+              deadlineMs,
             );
           } else {
             throw error;

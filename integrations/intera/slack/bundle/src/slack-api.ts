@@ -5,6 +5,7 @@ import {
   BOT_TOKEN_SETTING,
   DEFAULT_API_BASE_URL,
   HTTP_TOO_MANY_REQUESTS,
+  MIN_REQUEST_TIMEOUT_MS,
   MS_PER_SECOND,
   RATE_LIMIT_MAX_RETRIES,
   RATE_LIMIT_MAX_WAIT_SEC,
@@ -18,11 +19,13 @@ import type {
 export interface ISlackDeps {
   fetch: typeof fetch;
   sleep(ms: number): Promise<void>;
+  now(): number;
 }
 
 export const defaultSlackDeps: ISlackDeps = {
   fetch: (input, init) => fetch(input, init),
   sleep: (ms) => new Promise((resolve) => setTimeout(resolve, ms)),
+  now: () => Date.now(),
 };
 
 export interface ISlackConnection {
@@ -107,13 +110,13 @@ export function connectionOf(
     parsed = new URL(base);
   } catch {
     throw new SlackSettingsError(
-      'Slack API address must be an http(s) URL',
+      'Slack API address must be an https:// URL',
       'address_invalid',
     );
   }
-  if (parsed.protocol !== 'https:' && parsed.protocol !== 'http:') {
+  if (parsed.protocol !== 'https:') {
     throw new SlackSettingsError(
-      'Slack API address must be an http(s) URL',
+      'Slack API address must be an https:// URL',
       'address_invalid',
     );
   }
@@ -137,10 +140,19 @@ export async function callSlack<T>(
   method: string,
   params: Record<string, unknown>,
   timeoutMs: number,
+  deadlineMs: number,
   retryRateLimit = true,
 ): Promise<ISlackCallResult<T>> {
   const url = `${connection.baseUrl}/${method}`;
   for (let attempt = 0; ; attempt += 1) {
+    const remainingMs = deadlineMs - deps.now();
+    if (remainingMs <= 0) {
+      throw new SlackNetworkError(
+        `Slack API request (${method}) exceeded the time budget`,
+      );
+    }
+    const effectiveTimeoutMs = Math.min(timeoutMs, remainingMs);
+
     let response: Response;
     try {
       response = await deps.fetch(url, {
@@ -150,7 +162,7 @@ export async function callSlack<T>(
           'content-type': 'application/json; charset=utf-8',
         },
         body: JSON.stringify(params),
-        signal: AbortSignal.timeout(timeoutMs),
+        signal: AbortSignal.timeout(effectiveTimeoutMs),
       });
     } catch (error: unknown) {
       throw new SlackNetworkError(
@@ -166,12 +178,15 @@ export async function callSlack<T>(
 
     if (response.status === HTTP_TOO_MANY_REQUESTS) {
       if (
-        retryRateLimit &&
-        retryAfter !== null &&
-        retryAfter <= RATE_LIMIT_MAX_WAIT_SEC &&
-        attempt < RATE_LIMIT_MAX_RETRIES
+        canRetryRateLimit(
+          deps,
+          retryRateLimit,
+          retryAfter,
+          attempt,
+          deadlineMs,
+        )
       ) {
-        await deps.sleep(retryAfter * MS_PER_SECOND);
+        await deps.sleep((retryAfter as number) * MS_PER_SECOND);
         continue;
       }
       throw new SlackApiError(
@@ -220,12 +235,9 @@ export async function callSlack<T>(
 
     if (
       errorCode === 'ratelimited' &&
-      retryRateLimit &&
-      retryAfter !== null &&
-      retryAfter <= RATE_LIMIT_MAX_WAIT_SEC &&
-      attempt < RATE_LIMIT_MAX_RETRIES
+      canRetryRateLimit(deps, retryRateLimit, retryAfter, attempt, deadlineMs)
     ) {
-      await deps.sleep(retryAfter * MS_PER_SECOND);
+      await deps.sleep((retryAfter as number) * MS_PER_SECOND);
       continue;
     }
 
@@ -238,6 +250,25 @@ export async function callSlack<T>(
       provided,
     );
   }
+}
+
+function canRetryRateLimit(
+  deps: ISlackDeps,
+  retryRateLimit: boolean,
+  retryAfterSec: number | null,
+  attempt: number,
+  deadlineMs: number,
+): boolean {
+  if (
+    !retryRateLimit ||
+    retryAfterSec === null ||
+    retryAfterSec > RATE_LIMIT_MAX_WAIT_SEC ||
+    attempt >= RATE_LIMIT_MAX_RETRIES
+  ) {
+    return false;
+  }
+  const waitMs = retryAfterSec * MS_PER_SECOND;
+  return deadlineMs - deps.now() - waitMs >= MIN_REQUEST_TIMEOUT_MS;
 }
 
 function parseRetryAfter(header: string | null): number | null {
