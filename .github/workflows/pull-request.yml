@@ -40,7 +40,7 @@ jobs:
       - name: Run .NET unit tests
         run: |
           if [ -f shared/dotnet/Intera.Integrations.Tests/Intera.Integrations.Tests.csproj ]; then
-            dotnet test shared/dotnet/Intera.Integrations.Tests/Intera.Integrations.Tests.csproj -c Release --nologo
+            dotnet test --project shared/dotnet/Intera.Integrations.Tests/Intera.Integrations.Tests.csproj -c Release --no-logo
           fi
 
   detect:
