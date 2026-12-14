@@ -1,0 +1,18 @@
+# Catalog manifest of the Slack integration (notification transport).
+# Reference: docs/manifest-reference.md
+id: intera.slack
+name: Slack
+version: '1.0.0'
+runtime_id: slack-transport
+developer:
+  id: intera
+compatibility:
+  # Messaging transport providers with manual user settings (no user_link) and missing_scope reason.
+  intera_min: '0.6.334'
+  integration_contract: 2
+categories: [notifications]
+# No data sources, metrics, assets, widgets or operations: the bundle exports a
+# messaging transport provider only, which has no capability flag yet.
+license: Apache-2.0
+deployment:
+  type: none
