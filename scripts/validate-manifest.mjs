@@ -16,6 +16,11 @@ import path from 'node:path';
 import { createRequire } from 'node:module';
 import { fileURLToPath } from 'node:url';
 import yaml from 'js-yaml';
+import {
+  loadSetupGuide,
+  SETUP_GUIDE_FILE,
+  validateSetupGuideValue,
+} from './setup-guide.mjs';
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const require = createRequire(import.meta.url);
@@ -473,8 +478,18 @@ function checkLayout(dir, manifest, problems, warnings) {
   checkLicense(isRecord(manifest) ? manifest.license : undefined, hasLicenseFile, problems, warnings);
 }
 
+/** Validates setup.md / setup.ru.md in the integration folder when present. */
+export function checkSetupGuideFiles(dir, problems) {
+  try {
+    return loadSetupGuide(dir);
+  } catch (error) {
+    problems.push(`setup_guide: ${error.message}`);
+    return undefined;
+  }
+}
+
 /** When the bundle is built, its runtime manifest must agree with manifest.yaml. */
-function checkBuiltBundle(dir, manifest, problems, warnings) {
+function checkBuiltBundle(dir, manifest, problems, warnings, loadedSetupGuide) {
   const pkgFile = path.join(dir, 'bundle', 'package.json');
   if (fs.existsSync(pkgFile)) {
     const pkg = JSON.parse(fs.readFileSync(pkgFile, 'utf8'));
@@ -501,6 +516,20 @@ function checkBuiltBundle(dir, manifest, problems, warnings) {
   const contract = runtime.compatibility?.integration_contract;
   if (contract !== undefined && contract !== manifest.compatibility?.integration_contract) {
     problems.push('bundle compatibility.integration_contract must equal the one in manifest.yaml');
+  }
+  if (runtime.setup_guide !== undefined) {
+    validateSetupGuideValue(
+      runtime.setup_guide,
+      'bundle manifest.setup_guide',
+      (field, message) => problems.push(`${field}: ${message}`),
+    );
+  }
+  if (loadedSetupGuide !== undefined && loadedSetupGuide !== null) {
+    if (JSON.stringify(runtime.setup_guide) !== JSON.stringify(loadedSetupGuide.value)) {
+      problems.push(
+        `bundle manifest.setup_guide does not match ${SETUP_GUIDE_FILE} (rebuild the bundle with scripts/build-bundle.mjs)`,
+      );
+    }
   }
   const bundleRoot = mod.default && mod.default.manifest ? mod.default : mod;
   if (bundleRoot.getOperations !== undefined) {
@@ -570,7 +599,8 @@ function main(argv) {
     if (manifest !== undefined) {
       checkManifest(manifest, problems, warnings, { release });
       checkLayout(dir, manifest, problems, warnings);
-      if (isRecord(manifest)) checkBuiltBundle(dir, manifest, problems, warnings);
+      const loadedSetupGuide = checkSetupGuideFiles(dir, problems);
+      if (isRecord(manifest)) checkBuiltBundle(dir, manifest, problems, warnings, loadedSetupGuide);
     }
     for (const warning of warnings) console.log(`::warning title=${label}::${warning}`);
     if (problems.length === 0) console.log(`ok  ${label}`);

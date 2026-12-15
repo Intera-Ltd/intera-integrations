@@ -6,7 +6,7 @@ Connects INTERA to Jira Service Management Cloud (`/rest/servicedeskapi/*` and `
 | --- | --- |
 | Catalog id | `intera.jira-service-management` |
 | Runtime id | `intera-jira-service-management-integration` |
-| Version | 1.1.0 |
+| Version | 1.1.1 |
 | INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | Provides | `css@1.0.0` |

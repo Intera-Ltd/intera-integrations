@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.jira-service-management
 name: Jira Service Management
-version: '1.1.0'
+version: '1.1.1'
 runtime_id: intera-jira-service-management-integration
 developer:
   id: intera

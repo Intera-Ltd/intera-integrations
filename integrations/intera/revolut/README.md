@@ -6,7 +6,7 @@ Connects INTERA to Revolut Business via OAuth 2.0 with RSA JWT client assertions
 | --- | --- |
 | Catalog id | `intera.revolut` |
 | Runtime id | `intera-revolut-integration` |
-| Version | 3.6.0 |
+| Version | 3.6.1 |
 | INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |

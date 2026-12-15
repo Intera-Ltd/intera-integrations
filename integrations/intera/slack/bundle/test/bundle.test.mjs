@@ -115,7 +115,7 @@ describe('manifest and exports', () => {
   it('exports the runtime manifest, no data sources and the slack transport', () => {
     assert.deepEqual(distBundle.manifest, bundle.manifest);
     assert.equal(bundle.manifest.id, 'slack-transport');
-    assert.equal(bundle.manifest.version, '1.0.0');
+    assert.equal(bundle.manifest.version, '1.0.1');
     assert.equal(bundle.manifest.compatibility.integration_contract, 2);
     assert.equal(bundle.manifest.iconFile, 'assets/icon.svg');
     assert.deepEqual(distBundle.dataSources, []);
@@ -152,7 +152,11 @@ describe('manifest and exports', () => {
 
     assert.equal(typeof manifest.setup_guide.en, 'string');
     assert.equal(typeof manifest.setup_guide.ru, 'string');
+    assert.match(manifest.setup_guide.en, /```yaml/);
+    assert.match(manifest.setup_guide.en, /display_information:/);
     assert.match(manifest.setup_guide.en, /chat:write/);
+    assert.match(manifest.setup_guide.ru, /```yaml/);
+    assert.match(manifest.setup_guide.ru, /messages_tab_read_only_enabled: true/);
     assert.match(manifest.setup_guide.ru, /im:write/);
   });
 });

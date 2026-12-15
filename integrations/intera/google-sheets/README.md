@@ -6,7 +6,7 @@ Connects INTERA directly to the Google Sheets API v4 (`https://sheets.googleapis
 | --- | --- |
 | Catalog id | `intera.google-sheets` |
 | Runtime id | `intera-gsheets-integration` |
-| Version | 1.3.1 |
+| Version | 1.3.3 |
 | Integration Contract | 2 |
 | Query Contract | 1.5.0 |
 | Minimum INTERA | 0.5.25 |

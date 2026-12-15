@@ -12,7 +12,6 @@ import {
   SLACK_PROVIDER_KEY,
   SLACK_USER_ID_SETTING,
 } from './constants';
-import { SETUP_GUIDE } from './setup-guide';
 import type { IIntegrationManifest } from './types';
 
 export const manifest: IIntegrationManifest = {
@@ -28,7 +27,6 @@ export const manifest: IIntegrationManifest = {
     'Sends personal INTERA notifications to Slack direct messages through your own Slack app. ' +
     'Uses outbound HTTPS only with minimal bot scopes (chat:write, im:write).',
   iconFile: ICON_FILE,
-  setup_guide: SETUP_GUIDE,
   messaging_transport_providers: [
     {
       key: SLACK_PROVIDER_KEY,

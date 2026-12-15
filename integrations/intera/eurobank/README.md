@@ -6,7 +6,7 @@ Connects INTERA to Eurobank Cyprus B2B / Open Banking v2 via OAuth 2.0 Authoriza
 | --- | --- |
 | Catalog id | `intera.eurobank` |
 | Runtime id | `intera-eurobank-integration` |
-| Version | 3.3.0 |
+| Version | 3.3.1 |
 | INTERA Core | `>=0.5.320` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |

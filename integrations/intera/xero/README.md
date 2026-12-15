@@ -6,7 +6,7 @@ Connects INTERA to Xero Accounting via OAuth 2.0 (relayed automatically through 
 | --- | --- |
 | Catalog id | `intera.xero` |
 | Runtime id | `intera-xero-integration` |
-| Version | 3.5.0 |
+| Version | 3.5.1 |
 | INTERA Core | `>=0.5.94` |
 | Integration Contract | 2 |
 | License | Apache-2.0 |

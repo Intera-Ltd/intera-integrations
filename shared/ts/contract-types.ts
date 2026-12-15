@@ -8,6 +8,8 @@
 
 export type TIntegrationKind = 'direct_api' | 'readonly_api' | 'legacy';
 
+export type TManifestText = string | { en: string; ru?: string };
+
 export type TIntegrationTypeCategory =
   | 'core'
   | 'billing'
@@ -21,11 +23,12 @@ export type TIntegrationTypeCategory =
 
 export interface IIntegrationConfigField {
   name: string;
-  label?: string;
+  label?: TManifestText;
+  description?: TManifestText;
   kind: 'string' | 'number' | 'boolean' | 'enum' | 'secret';
   required?: boolean;
   options?: string[];
-  optionLabels?: Record<string, string>;
+  optionLabels?: Record<string, TManifestText>;
   defaultValue?: string | number | boolean;
   visibleWhen?: {
     field: string;
@@ -92,6 +95,7 @@ export interface IIntegrationManifest {
   description?: string;
   configSchema?: IIntegrationConfigField[];
   webhooks?: IIntegrationWebhookManifest[];
+  setup_guide?: TManifestText;
 }
 
 export type DataSourceFieldType =

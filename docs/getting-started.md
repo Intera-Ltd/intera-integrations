@@ -49,6 +49,8 @@ Then edit:
 - `bundle/src/constants.ts` — the same runtime id and version;
 - `bundle/src/*.datasource.ts` — your data sources ([contract](bundle-contract.md));
 - `service/` — your service ([Docker services](docker-services.md));
+- `setup.md` (and optional `setup.ru.md`) — connection setup guide inlined into
+  `manifest.setup_guide` by `scripts/build-bundle.mjs` ([contract](bundle-contract.md#setup-guide-setupmd));
 - `README.md` and `CHANGELOG.md`.
 
 ## 4. Build and test

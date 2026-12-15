@@ -12,7 +12,7 @@ built-in `fetch` of Node.
 | --- | --- |
 | Catalog id | `intera.slack` |
 | Runtime id | `slack-transport` |
-| Version | 1.0.0 |
+| Version | 1.0.1 |
 | Integration Contract | 2 |
 | Lowest INTERA version | 0.6.334 |
 | License | Apache-2.0 |
