@@ -5,11 +5,12 @@
   "description": "INTERA bundle for the your integration",
   "license": "Apache-2.0",
   "scripts": {
-    "clean": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\"",
-    "build": "npm run clean && tsc -p tsconfig.json",
+    "clean": "node -e \"require('node:fs').rmSync('dist',{recursive:true,force:true})\"",
+    "build": "npm run clean && node -e \"const{existsSync}=require('node:fs'),{execFileSync}=require('node:child_process');const s=existsSync('../../../../scripts/build-bundle.mjs')?'../../../../scripts/build-bundle.mjs':'../../../scripts/build-bundle.mjs';execFileSync(process.execPath,[s],{stdio:'inherit'})\"",
     "test": "npm run build && node --test test/*.test.mjs"
   },
   "devDependencies": {
+    "esbuild": "^0.28.2",
     "typescript": "^5.6.3"
   },
   "engines": {

@@ -57,6 +57,30 @@ export const manifest = {
 - Do not declare `intera_service_url`: Core provides it for integrations with
   a Docker deployment.
 
+### Setup guide (`setup.md`)
+
+Place connection and credential setup instructions in `setup.md` (English, and
+optional `setup.ru.md` for Russian) at the root of the integration folder next
+to `manifest.yaml`. Bundles built with `scripts/build-bundle.mjs` automatically
+inline these files into `manifest.setup_guide` (`string` or `{ en, ru }`) at
+build time — do not duplicate `setup_guide` inside `src/manifest.ts`.
+
+- **File includes.** Use `<!-- include: relative-file.yaml -->` (or
+  `<!-- include: relative-file.txt lang=yaml -->`) on its own line to inline a
+  file from the integration folder (for example `slack-app-manifest.yaml`) as a
+  fenced code block with a Copy button. Leading indentation on the directive
+  line is preserved so includes work directly inside list items.
+- **Markdown subset.** INTERA Core renders `setup_guide` without raw HTML
+  (`@intera/ui` `Markdown`): keep each paragraph and list item on a single line,
+  use `**Section title**` on its own line for headings, wrap `snake_case` names
+  in backticks, and use fenced code blocks (` ```lang ... ``` `) for configs or
+  commands. Avoid Markdown tables, blockquotes, horizontal rules, and relative
+  file links.
+- **Field references.** Refer to connection and container settings by the labels
+  shown in the form (in **bold**) rather than raw internal field names.
+- **Limit.** Up to `20 000` characters per language; `scripts/validate-manifest.mjs`
+  verifies both the source files and that the built `dist/index.js` matches them.
+
 ## Data sources
 
 ```ts

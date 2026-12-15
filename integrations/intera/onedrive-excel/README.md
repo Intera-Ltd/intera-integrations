@@ -6,7 +6,7 @@ Connects INTERA directly to Microsoft Graph (`https://graph.microsoft.com/v1.0`)
 | --- | --- |
 | Catalog id | `intera.onedrive-excel` |
 | Runtime id | `intera-onedrive-excel-integration` |
-| Version | 3.3.0 |
+| Version | 3.3.2 |
 | Integration Contract | 2 |
 | Query Contract | 1.5.0 |
 | Minimum INTERA | 0.5.25 |

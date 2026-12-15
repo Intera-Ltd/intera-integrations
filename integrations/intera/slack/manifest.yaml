@@ -2,7 +2,7 @@
 # Reference: docs/manifest-reference.md
 id: intera.slack
 name: Slack
-version: '1.0.0'
+version: '1.0.1'
 runtime_id: slack-transport
 developer:
   id: intera

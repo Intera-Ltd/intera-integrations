@@ -4,6 +4,11 @@ All notable changes to this integration are documented here. The format
 follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and the
 version follows [Semantic Versioning](https://semver.org/).
 
+## [3.6.1] - 2026-12-15
+
+### Added
+
+- Connection setup guide (`setup.md`) inlined into `manifest.setup_guide` at bundle build time via `scripts/build-bundle.mjs`.
 ## [3.6.0] - 2026-12-02
 
 ### Changed

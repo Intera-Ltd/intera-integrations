@@ -12,7 +12,6 @@ import {
   INTEGRATION_VERSION,
   TELEGRAM_PROVIDER_KEY,
 } from './constants';
-import { SETUP_GUIDE } from './setup-guide';
 import type { IIntegrationManifest } from './types';
 
 export const manifest: IIntegrationManifest = {
@@ -29,7 +28,6 @@ export const manifest: IIntegrationManifest = {
     'Works without a public address: the bot reads incoming messages by long polling.',
   // Telegram logo in its brand colour; the build copies assets/ into dist/.
   iconFile: ICON_FILE,
-  setup_guide: SETUP_GUIDE,
   messaging_transport_providers: [
     {
       key: TELEGRAM_PROVIDER_KEY,
