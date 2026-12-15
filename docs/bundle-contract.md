@@ -76,6 +76,8 @@ build time — do not duplicate `setup_guide` inside `src/manifest.ts`.
   in backticks, and use fenced code blocks (` ```lang ... ``` `) for configs or
   commands. Avoid Markdown tables, blockquotes, horizontal rules, and relative
   file links.
+- **Field references.** Refer to connection and container settings by the labels
+  shown in the form (in **bold**) rather than raw internal field names.
 - **Limit.** Up to `20 000` characters per language; `scripts/validate-manifest.mjs`
   verifies both the source files and that the built `dist/index.js` matches them.
 
