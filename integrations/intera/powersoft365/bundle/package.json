@@ -1,0 +1,16 @@
+{
+  "name": "@intera/intera-powersoft365-integration",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "build": "npm run clean && node ../../../../scripts/build-bundle.mjs",
+    "test": "npm run build && node ../../../../scripts/build-bundle.mjs --entry test/harness.ts --outfile test/dist/harness.cjs && node --test test/*.test.mjs",
+    "clean": "node -e \"const fs=require('node:fs');fs.rmSync('dist',{recursive:true,force:true});fs.rmSync('test/dist',{recursive:true,force:true})\""
+  },
+  "dependencies": {},
+  "devDependencies": {
+    "@types/node": "^20",
+    "esbuild": "^0.28.2",
+    "typescript": "^5"
+  }
+}
