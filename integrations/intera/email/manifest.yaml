@@ -1,0 +1,18 @@
+# Catalog manifest of the Email (SMTP) integration (notification transport).
+# Reference: docs/manifest-reference.md
+id: intera.email
+name: Email (SMTP)
+version: '1.0.0'
+runtime_id: email-transport
+developer:
+  id: intera
+compatibility:
+  # Messaging transport with recipient.email, visibleWhen, optionLabels, and tls_error reason.
+  intera_min: '0.6.454'
+  integration_contract: 2
+categories: [notifications]
+# No data sources, metrics, assets, widgets or operations: the bundle exports a
+# messaging transport provider only, which has no capability flag yet.
+license: Apache-2.0
+deployment:
+  type: none
