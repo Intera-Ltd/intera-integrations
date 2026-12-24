@@ -41,7 +41,8 @@ export type TSmtpAuthType =
 export const DEFAULT_SMTP_PORT = 587;
 export const DEFAULT_FROM_NAME = 'INTERA Notifications';
 export const DEFAULT_SUBJECT_PREFIX = '[INTERA]';
-export const DEFAULT_EHLO_DOMAIN = 'intera.local';
+export const DEFAULT_MESSAGE_ID_DOMAIN = 'intera.local';
+export const FALLBACK_EHLO_LITERAL = '[127.0.0.1]';
 
 export const MIN_TCP_PORT = 1;
 export const MAX_TCP_PORT = 65_535;

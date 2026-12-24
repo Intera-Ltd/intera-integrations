@@ -1,6 +1,10 @@
 import net from 'node:net';
+import os from 'node:os';
 import tls from 'node:tls';
+import { domainToASCII } from 'node:url';
 import {
+  FALLBACK_EHLO_LITERAL,
+  MAX_HOST_LENGTH,
   MAX_SMTP_LINE_BYTES,
   MAX_SMTP_REPLY_LINES,
   MIN_TLS_VERSION,
@@ -44,6 +48,8 @@ export interface ISmtpTestTlsOptions {
 
 export interface ISmtpClientDeps {
   now: () => number;
+  /** Optional override for the local host name used when selecting the EHLO identity. */
+  hostname?: () => string;
   /** Test-only TLS options (never populated from runtime settings). */
   tlsOptions?: ISmtpTestTlsOptions;
 }
@@ -63,6 +69,22 @@ const REPLY_LINE_PATTERN = /^(\d{3})(?:([ -])(.*))?$/;
 const ENHANCED_CODE_PATTERN = /^([245]\.\d{1,3}\.\d{1,3})(?:\s|$)/;
 const STARTTLS_CAPABILITY_PATTERN = /^STARTTLS(?:\s|$)/i;
 const AUTH_CAPABILITY_PATTERN = /^AUTH(?:[ =])(.+)$/i;
+const EHLO_CONTROL_OR_SPACE_PATTERN = /[\u0000-\u0020\u007F]/;
+const EHLO_NON_ASCII_PATTERN = /[^\x00-\x7F]/;
+const EHLO_HOSTNAME_LABEL_PATTERN =
+  /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
+const EHLO_TLD_PATTERN = /^(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{1,59})$/;
+const IPV4_MAPPED_IPV6_PATTERN = /^::ffff:(\d{1,3}(?:\.\d{1,3}){3})$/i;
+const LOCAL_ONLY_TLDS: ReadonlySet<string> = new Set([
+  'arpa',
+  'home',
+  'internal',
+  'invalid',
+  'lan',
+  'local',
+  'localdomain',
+  'localhost',
+]);
 
 /**
  * Verifies TCP connectivity, mandatory TLS 1.2+ (Implicit TLS or STARTTLS
@@ -120,6 +142,7 @@ class SmtpSession {
   private plainSocket: net.Socket | null = null;
   private tlsSocket: tls.TLSSocket | null = null;
   private reader: SmtpLineReader | null = null;
+  private ehloIdentity: string | null = null;
 
   constructor(
     private readonly config: ISmtpConnectionConfig,
@@ -134,12 +157,14 @@ class SmtpSession {
     if (this.config.security === SMTP_SECURITY_TLS) {
       const secureSocket = await this.openImplicitTlsSocket();
       this.tlsSocket = secureSocket;
+      this.ehloIdentity = this.computeEhloIdentity(secureSocket.localAddress);
       this.reader = new SmtpLineReader(secureSocket);
       greeting = await this.readExpectedReply('greeting', [220]);
       capabilities = await this.ehlo();
     } else if (this.config.security === SMTP_SECURITY_STARTTLS) {
       const plain = await this.openPlainTcpSocket();
       this.plainSocket = plain;
+      this.ehloIdentity = this.computeEhloIdentity(plain.localAddress);
       this.reader = new SmtpLineReader(plain);
       greeting = await this.readExpectedReply('greeting', [220]);
 
@@ -230,12 +255,18 @@ class SmtpSession {
     this.plainSocket = null;
   }
 
+  private computeEhloIdentity(localAddress: string | undefined): string {
+    const rawHostname = (this.deps.hostname ?? os.hostname)();
+    return resolveEhloIdentity(localAddress, rawHostname);
+  }
+
   private async ehlo(): Promise<ISmtpCapabilities> {
-    const reply = await this.command(
-      `EHLO ${this.config.ehloDomain}`,
-      'ehlo',
-      [250],
-    );
+    const identity =
+      this.ehloIdentity ??
+      this.computeEhloIdentity(
+        this.tlsSocket?.localAddress ?? this.plainSocket?.localAddress,
+      );
+    const reply = await this.command(`EHLO ${identity}`, 'ehlo', [250]);
     return parseEhloCapabilities(reply.lines);
   }
 
@@ -748,6 +779,94 @@ function writeSocketWithTimeout(
       resolve();
     });
   });
+}
+
+/**
+ * Selects a safe RFC 5321 §4.1.1.1 / §4.1.3 EHLO client identity without
+ * impersonating the sender's email domain:
+ * 1. `os.hostname()` when it is a valid non-local FQDN.
+ * 2. The connecting socket's local address literal (`[10.0.0.5]` or `[IPv6:...]`).
+ * 3. `[127.0.0.1]` as a last-resort fallback.
+ */
+export function resolveEhloIdentity(
+  localAddress: string | undefined,
+  rawHostname?: string,
+): string {
+  const fqdn = parseEhloFqdn(rawHostname);
+  if (fqdn !== null) {
+    return fqdn;
+  }
+  const literal = formatEhloAddressLiteral(localAddress);
+  if (literal !== null) {
+    return literal;
+  }
+  return FALLBACK_EHLO_LITERAL;
+}
+
+function parseEhloFqdn(rawHostname: string | undefined): string | null {
+  if (typeof rawHostname !== 'string') {
+    return null;
+  }
+  const trimmed = rawHostname.trim();
+  if (trimmed.length === 0 || EHLO_CONTROL_OR_SPACE_PATTERN.test(trimmed)) {
+    return null;
+  }
+  const withoutTrailingDot = trimmed.endsWith('.')
+    ? trimmed.slice(0, -1)
+    : trimmed;
+  if (
+    withoutTrailingDot.length === 0 ||
+    net.isIP(withoutTrailingDot) !== 0
+  ) {
+    return null;
+  }
+  const ascii = EHLO_NON_ASCII_PATTERN.test(withoutTrailingDot)
+    ? domainToASCII(withoutTrailingDot)
+    : withoutTrailingDot.toLowerCase();
+  if (
+    ascii.length === 0 ||
+    ascii.length > MAX_HOST_LENGTH ||
+    net.isIP(ascii) !== 0
+  ) {
+    return null;
+  }
+  const labels = ascii.split('.');
+  if (labels.length < 2) {
+    return null;
+  }
+  for (const label of labels) {
+    if (!EHLO_HOSTNAME_LABEL_PATTERN.test(label)) {
+      return null;
+    }
+  }
+  const tld = labels[labels.length - 1];
+  if (!EHLO_TLD_PATTERN.test(tld) || LOCAL_ONLY_TLDS.has(tld)) {
+    return null;
+  }
+  return ascii;
+}
+
+function formatEhloAddressLiteral(
+  localAddress: string | undefined,
+): string | null {
+  if (typeof localAddress !== 'string') {
+    return null;
+  }
+  const withoutZone = localAddress.split('%')[0].trim();
+  if (withoutZone.length === 0) {
+    return null;
+  }
+  const mappedMatch = IPV4_MAPPED_IPV6_PATTERN.exec(withoutZone);
+  if (mappedMatch && net.isIPv4(mappedMatch[1])) {
+    return `[${mappedMatch[1]}]`;
+  }
+  if (net.isIPv4(withoutZone)) {
+    return `[${withoutZone}]`;
+  }
+  if (net.isIPv6(withoutZone)) {
+    return `[IPv6:${withoutZone}]`;
+  }
+  return null;
 }
 
 /** RFC 6066 forbids IP literals in TLS SNI; omit servername for IPv4/IPv6 hosts. */

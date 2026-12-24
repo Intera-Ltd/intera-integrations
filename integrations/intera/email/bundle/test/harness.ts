@@ -19,12 +19,14 @@ export {
 } from '../src/errors';
 export {
   parseEhloCapabilities,
+  resolveEhloIdentity,
   sendSmtpMessage,
   verifySmtpConnection,
 } from '../src/smtp-client';
 export { createEmailTransport } from '../src/transport';
 export {
   isValidEmailAddress,
+  normalizeEmailAddress,
   parseSmtpConfig,
   parseSmtpHost,
   parseSmtpPort,

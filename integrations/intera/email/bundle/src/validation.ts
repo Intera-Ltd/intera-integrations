@@ -1,6 +1,6 @@
 import net from 'node:net';
+import { domainToASCII } from 'node:url';
 import {
-  DEFAULT_EHLO_DOMAIN,
   EMAIL_ADDRESS_SETTING,
   FROM_EMAIL_SETTING,
   FROM_NAME_SETTING,
@@ -44,39 +44,58 @@ export interface ISmtpConnectionConfig {
   fromName: string | null;
   replyTo: string | null;
   subjectPrefix: string | null;
-  ehloDomain: string;
 }
 
 // ASCII control chars (including CR, LF, NUL) must never enter SMTP commands or headers.
 const CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
 const WHITESPACE_PATTERN = /\s/;
+const NON_ASCII_PATTERN = /[^\x00-\x7F]/;
 const HOSTNAME_LABEL_PATTERN = /^[A-Za-z0-9](?:[A-Za-z0-9-]{0,61}[A-Za-z0-9])?$/;
 const EMAIL_LOCAL_PATTERN = /^[A-Za-z0-9.!#$%&'*+/=?^_`{|}~-]+$/;
-const EMAIL_TLD_PATTERN = /^[A-Za-z]{2,63}$/;
+const EMAIL_TLD_PATTERN = /^(?:[A-Za-z]{2,63}|xn--[A-Za-z0-9-]{1,59})$/;
 
-/** Validates a single email address; rejects CRLF, whitespace, angle brackets, and malformed domains. */
+type TEmailParseResult =
+  | { ok: true; email: string }
+  | { ok: false; kind: 'control_chars' | 'non_ascii_local' | 'invalid' };
+
+/**
+ * Validates an email address and normalizes internationalized domain names
+ * (IDN) to ASCII punycode via `url.domainToASCII`. Rejects control characters,
+ * whitespace, non-ASCII local parts (SMTPUTF8 is not supported), and malformed
+ * domains.
+ */
+export function normalizeEmailAddress(value: string): string | null {
+  const parsed = parseEmailAddress(value);
+  return parsed.ok ? parsed.email : null;
+}
+
+/** Validates a single email address, including punycode and Unicode IDN domains. */
 export function isValidEmailAddress(value: string): boolean {
-  if (
-    value.length === 0 ||
-    value.length > MAX_EMAIL_LENGTH ||
-    CONTROL_CHAR_PATTERN.test(value) ||
-    WHITESPACE_PATTERN.test(value)
-  ) {
-    return false;
+  return parseEmailAddress(value).ok;
+}
+
+function parseEmailAddress(value: string): TEmailParseResult {
+  if (CONTROL_CHAR_PATTERN.test(value)) {
+    return { ok: false, kind: 'control_chars' };
+  }
+  if (value.length === 0 || WHITESPACE_PATTERN.test(value)) {
+    return { ok: false, kind: 'invalid' };
   }
   const atIndex = value.indexOf('@');
   if (atIndex <= 0 || atIndex !== value.lastIndexOf('@')) {
-    return false;
+    return { ok: false, kind: 'invalid' };
   }
   const local = value.slice(0, atIndex);
-  const domain = value.slice(atIndex + 1);
+  const rawDomain = value.slice(atIndex + 1);
+  if (NON_ASCII_PATTERN.test(local)) {
+    return { ok: false, kind: 'non_ascii_local' };
+  }
   if (
     local.length === 0 ||
     local.length > MAX_EMAIL_LOCAL_LENGTH ||
-    domain.length === 0 ||
-    domain.length > MAX_EMAIL_DOMAIN_LENGTH
+    rawDomain.length === 0
   ) {
-    return false;
+    return { ok: false, kind: 'invalid' };
   }
   if (
     local.startsWith('.') ||
@@ -84,19 +103,40 @@ export function isValidEmailAddress(value: string): boolean {
     local.includes('..') ||
     !EMAIL_LOCAL_PATTERN.test(local)
   ) {
-    return false;
+    return { ok: false, kind: 'invalid' };
   }
-  const labels = domain.split('.');
+  if (
+    rawDomain.startsWith('.') ||
+    rawDomain.endsWith('.') ||
+    rawDomain.includes('..')
+  ) {
+    return { ok: false, kind: 'invalid' };
+  }
+  const asciiDomain = domainToASCII(rawDomain);
+  if (
+    asciiDomain.length === 0 ||
+    asciiDomain.length > MAX_EMAIL_DOMAIN_LENGTH
+  ) {
+    return { ok: false, kind: 'invalid' };
+  }
+  const normalized = `${local}@${asciiDomain}`;
+  if (normalized.length > MAX_EMAIL_LENGTH) {
+    return { ok: false, kind: 'invalid' };
+  }
+  const labels = asciiDomain.split('.');
   if (labels.length < 2) {
-    return false;
+    return { ok: false, kind: 'invalid' };
   }
   for (const label of labels) {
     if (!HOSTNAME_LABEL_PATTERN.test(label)) {
-      return false;
+      return { ok: false, kind: 'invalid' };
     }
   }
   const tld = labels[labels.length - 1];
-  return EMAIL_TLD_PATTERN.test(tld);
+  if (!EMAIL_TLD_PATTERN.test(tld)) {
+    return { ok: false, kind: 'invalid' };
+  }
+  return { ok: true, email: normalized };
 }
 
 /** Validates an SMTP hostname or IPv4/IPv6 literal (no scheme, path, port, whitespace, or control chars). */
@@ -141,9 +181,23 @@ export function parseSmtpHost(raw: unknown): string {
     );
   }
   const normalized = trimmed.endsWith('.') ? trimmed.slice(0, -1) : trimmed;
-  const labels = normalized.split('.');
+  let asciiHost = normalized;
+  if (NON_ASCII_PATTERN.test(normalized)) {
+    asciiHost = domainToASCII(normalized);
+    if (
+      asciiHost.length === 0 ||
+      asciiHost.length > MAX_HOST_LENGTH ||
+      net.isIP(asciiHost) !== 0
+    ) {
+      throw new EmailSettingsError(
+        'SMTP host is not a valid hostname or IP address.',
+        'address_invalid',
+      );
+    }
+  }
+  const labels = asciiHost.split('.');
   if (
-    normalized.length === 0 ||
+    asciiHost.length === 0 ||
     labels.some((label) => !HOSTNAME_LABEL_PATTERN.test(label))
   ) {
     throw new EmailSettingsError(
@@ -151,7 +205,7 @@ export function parseSmtpHost(raw: unknown): string {
       'address_invalid',
     );
   }
-  return normalized;
+  return asciiHost;
 }
 
 /** Validates an SMTP TCP port (integer 1..65535). */
@@ -251,8 +305,6 @@ export function parseSmtpConfig(
     'Subject prefix',
   );
 
-  const ehloDomain = extractEhloDomain(fromEmail);
-
   return {
     host,
     port,
@@ -264,7 +316,6 @@ export function parseSmtpConfig(
     fromName,
     replyTo,
     subjectPrefix,
-    ehloDomain,
   };
 }
 
@@ -297,15 +348,22 @@ export function resolveRecipientEmail(
           'Your INTERA profile email contains invalid characters. Update your profile email or enter an address manually.',
       };
     }
-    const email = rawProfileEmail.trim();
-    if (!isValidEmailAddress(email)) {
+    const parsed = parseEmailAddress(rawProfileEmail.trim());
+    if (!parsed.ok) {
+      if (parsed.kind === 'non_ascii_local') {
+        return {
+          ok: false,
+          error:
+            'Your INTERA profile email has a non-ASCII local part (before "@"), which is not supported over standard SMTP (SMTPUTF8). Update your profile email or enter an address with an ASCII local part manually.',
+        };
+      }
       return {
         ok: false,
         error:
           'Your INTERA profile email is not a valid email address. Update your profile email or enter an address manually.',
       };
     }
-    return { ok: true, email };
+    return { ok: true, email: parsed.email };
   }
 
   const rawManual = userSettings[EMAIL_ADDRESS_SETTING];
@@ -323,15 +381,22 @@ export function resolveRecipientEmail(
         'Notification email address contains invalid characters. Check the address in your profile notification settings.',
     };
   }
-  const email = rawManual.trim();
-  if (!isValidEmailAddress(email)) {
+  const parsed = parseEmailAddress(rawManual.trim());
+  if (!parsed.ok) {
+    if (parsed.kind === 'non_ascii_local') {
+      return {
+        ok: false,
+        error:
+          'Notification email address local part (before "@") must use ASCII characters only; internationalized local parts (SMTPUTF8) are not supported.',
+      };
+    }
     return {
       ok: false,
       error:
         'Notification email address is not a valid email address. Check the address in your profile notification settings.',
     };
   }
-  return { ok: true, email };
+  return { ok: true, email: parsed.email };
 }
 
 function parseRequiredEmailField(raw: unknown, fieldLabel: string): string {
@@ -347,14 +412,20 @@ function parseRequiredEmailField(raw: unknown, fieldLabel: string): string {
       'address_invalid',
     );
   }
-  const email = raw.trim();
-  if (!isValidEmailAddress(email)) {
+  const parsed = parseEmailAddress(raw.trim());
+  if (!parsed.ok) {
+    if (parsed.kind === 'non_ascii_local') {
+      throw new EmailSettingsError(
+        `${fieldLabel} local part (before "@") must use ASCII characters only; internationalized local parts (SMTPUTF8) are not supported.`,
+        'address_invalid',
+      );
+    }
     throw new EmailSettingsError(
       `${fieldLabel} is not a valid email address.`,
       'address_invalid',
     );
   }
-  return email;
+  return parsed.email;
 }
 
 function parseOptionalEmailField(
@@ -380,13 +451,20 @@ function parseOptionalEmailField(
   if (trimmed.length === 0) {
     return null;
   }
-  if (!isValidEmailAddress(trimmed)) {
+  const parsed = parseEmailAddress(trimmed);
+  if (!parsed.ok) {
+    if (parsed.kind === 'non_ascii_local') {
+      throw new EmailSettingsError(
+        `${fieldLabel} local part (before "@") must use ASCII characters only; internationalized local parts (SMTPUTF8) are not supported.`,
+        'address_invalid',
+      );
+    }
     throw new EmailSettingsError(
       `${fieldLabel} is not a valid email address.`,
       'address_invalid',
     );
   }
-  return trimmed;
+  return parsed.email;
 }
 
 function parseOptionalHeaderText(
@@ -419,12 +497,4 @@ function parseOptionalHeaderText(
     );
   }
   return trimmed;
-}
-
-function extractEhloDomain(email: string): string {
-  const atIndex = email.lastIndexOf('@');
-  const domain = atIndex >= 0 ? email.slice(atIndex + 1).toLowerCase() : '';
-  return domain.length > 0 && domain.length <= MAX_HOST_LENGTH
-    ? domain
-    : DEFAULT_EHLO_DOMAIN;
 }

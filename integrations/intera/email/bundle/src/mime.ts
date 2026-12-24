@@ -1,6 +1,6 @@
 import crypto from 'node:crypto';
 import {
-  DEFAULT_EHLO_DOMAIN,
+  DEFAULT_MESSAGE_ID_DOMAIN,
   OPEN_IN_INTERA_LABEL,
   SEVERITY_STYLES,
 } from './constants';
@@ -27,9 +27,14 @@ export interface IBuiltEmailMessage {
   rawMessage: string;
 }
 
+export interface IEmailBodyOptions {
+  hasReplyTo?: boolean;
+}
+
 const ASCII_PRINTABLE_PATTERN = /^[\x20-\x7E]*$/;
 const RFC5322_SPECIALS_PATTERN = /[()<>@,;:\\".[\]]/;
-const HEADER_CONTROL_CHARS_PATTERN = /[\u0000-\u001F\u007F]+/g;
+const HEADER_CONTROL_CHAR_PATTERN = /[\u0000-\u001F\u007F]/;
+const HEADER_CONTROL_CHARS_GLOBAL_PATTERN = /[\u0000-\u001F\u007F]+/g;
 
 // RFC 2047 limits each encoded-word to 75 chars: "=?UTF-8?B?" (10) + "?=" (2) = 12,
 // leaving 63 base64 chars -> floor(63 / 4) * 3 = 45 raw UTF-8 bytes per word.
@@ -54,7 +59,10 @@ const RFC5322_MONTHS = [
 
 /** Strips CR, LF, NUL and other ASCII control characters to prevent SMTP header injection. */
 export function sanitizeHeaderText(value: string): string {
-  return value.replace(HEADER_CONTROL_CHARS_PATTERN, ' ').replace(/\s+/g, ' ').trim();
+  return value
+    .replace(HEADER_CONTROL_CHARS_GLOBAL_PATTERN, ' ')
+    .replace(/\s+/g, ' ')
+    .trim();
 }
 
 /**
@@ -130,11 +138,11 @@ export function buildEmailSubject(
 
 /** Accepts only valid `http:` or `https:` URLs without control characters. */
 export function parseSafeNotificationLink(link: string | null): string | null {
-  if (typeof link !== 'string') {
+  if (typeof link !== 'string' || HEADER_CONTROL_CHAR_PATTERN.test(link)) {
     return null;
   }
   const trimmed = link.trim();
-  if (trimmed.length === 0 || HEADER_CONTROL_CHARS_PATTERN.test(trimmed)) {
+  if (trimmed.length === 0) {
     return null;
   }
   try {
@@ -159,11 +167,15 @@ export function escapeHtml(value: string): string {
 }
 
 /** Builds the UTF-8 plain-text version of a notification email. */
-export function buildPlainTextBody(message: IMessagingTransportMessage): string {
+export function buildPlainTextBody(
+  message: IMessagingTransportMessage,
+  options?: IEmailBodyOptions,
+): string {
   const style = SEVERITY_STYLES[message.severity] ?? SEVERITY_STYLES.info;
   const safeLink = parseSafeNotificationLink(message.link);
   const title = sanitizeHeaderText(message.title);
   const text = normalizeBodyNewlines(message.text).trim();
+  const automatedNotice = formatAutomatedFooterLine(options?.hasReplyTo === true);
 
   const sections: string[] = [`[${style.subjectTag}] ${title}`];
   if (text.length > 0) {
@@ -174,7 +186,7 @@ export function buildPlainTextBody(message: IMessagingTransportMessage): string 
   }
   sections.push(
     '---\n' +
-      'This is an automated notification from your INTERA instance. Please do not reply to this email.\n' +
+      `${automatedNotice}\n` +
       'Manage your notification preferences in your INTERA profile.',
   );
   return sections.join('\n\n');
@@ -185,11 +197,15 @@ export function buildPlainTextBody(message: IMessagingTransportMessage): string 
  * table layout with severity color stripe, escaped text, optional navigation
  * link, and no JavaScript, forms, or external images/tracking pixels.
  */
-export function buildHtmlBody(message: IMessagingTransportMessage): string {
+export function buildHtmlBody(
+  message: IMessagingTransportMessage,
+  options?: IEmailBodyOptions,
+): string {
   const style = SEVERITY_STYLES[message.severity] ?? SEVERITY_STYLES.info;
   const safeLink = parseSafeNotificationLink(message.link);
   const escapedTitle = escapeHtml(sanitizeHeaderText(message.title));
   const bodyHtml = renderEscapedParagraphs(message.text);
+  const automatedNotice = formatAutomatedFooterLine(options?.hasReplyTo === true);
 
   const linkBlock =
     safeLink !== null
@@ -233,7 +249,7 @@ export function buildHtmlBody(message: IMessagingTransportMessage): string {
     '<tr>',
     '<td style="padding:20px 28px 24px 28px;">',
     '<div style="border-top:1px solid #E2E8F0;padding-top:16px;font-size:12px;line-height:1.6;color:#64748B;">',
-    'This is an automated notification from your INTERA instance. Please do not reply to this email.<br>',
+    `${automatedNotice}<br>`,
     'Manage your notification preferences in your INTERA profile.',
     '</div>',
     '</td>',
@@ -271,8 +287,11 @@ export function buildMimeEmail(params: IEmailEnvelopeParams): IBuiltEmailMessage
     params.message.severity,
     params.message.title,
   );
-  const plainText = buildPlainTextBody(params.message);
-  const html = buildHtmlBody(params.message);
+  const bodyOptions: IEmailBodyOptions = {
+    hasReplyTo: Boolean(params.replyTo),
+  };
+  const plainText = buildPlainTextBody(params.message, bodyOptions);
+  const html = buildHtmlBody(params.message, bodyOptions);
 
   const headers: string[] = [
     `From: ${formatMailboxHeader(params.fromName, params.fromEmail)}`,
@@ -376,8 +395,14 @@ function renderEscapedParagraphs(text: string): string {
     .join('\n');
 }
 
+function formatAutomatedFooterLine(hasReplyTo: boolean): string {
+  return hasReplyTo
+    ? 'This is an automated notification from your INTERA instance.'
+    : 'This is an automated notification from your INTERA instance. Please do not reply to this email.';
+}
+
 function extractDomain(email: string): string {
   const atIndex = email.lastIndexOf('@');
   const domain = atIndex >= 0 ? email.slice(atIndex + 1).toLowerCase() : '';
-  return domain.length > 0 ? domain : DEFAULT_EHLO_DOMAIN;
+  return domain.length > 0 ? domain : DEFAULT_MESSAGE_ID_DOMAIN;
 }

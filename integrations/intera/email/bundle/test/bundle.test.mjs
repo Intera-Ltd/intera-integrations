@@ -183,6 +183,7 @@ describe('SMTP transport over STARTTLS and Implicit TLS', () => {
     try {
       const transport = harness.createEmailTransport({
         now: () => Date.UTC(2026, 11, 23, 18, 30, 0),
+        hostname: () => 'intera-worker',
         tlsOptions: { ca: pki.caCertPem },
       });
       const globalSettings = baseGlobalSettings({
@@ -201,11 +202,12 @@ describe('SMTP transport over STARTTLS and Implicit TLS', () => {
       assert.equal(server.sessions[0].authMechanism, 'PLAIN');
       assert.equal(server.sessions[0].mailFrom, null);
       assert.equal(server.sessions[0].rawData, null);
-      // Verify RFC 3207 second EHLO was sent after STARTTLS
-      const ehloCount = server.sessions[0].commands.filter((c) =>
+      // Verify RFC 3207 second EHLO was sent after STARTTLS using the local
+      // socket address literal rather than impersonating the sender domain.
+      const ehloCommands = server.sessions[0].commands.filter((c) =>
         c.startsWith('EHLO '),
-      ).length;
-      assert.equal(ehloCount, 2);
+      );
+      assert.deepEqual(ehloCommands, ['EHLO [127.0.0.1]', 'EHLO [127.0.0.1]']);
 
       const sendRes = await transport.sendMessage({
         globalSettings,
@@ -253,6 +255,9 @@ describe('SMTP transport over STARTTLS and Implicit TLS', () => {
         parsed.html,
         /href="https:\/\/intera\.example\.test\/integrations\/bc"/,
       );
+      // reply_to is set, so neither body should tell the recipient not to reply.
+      assert.doesNotMatch(parsed.plainText, /Please do not reply/i);
+      assert.doesNotMatch(parsed.html, /Please do not reply/i);
     } finally {
       await server.close();
     }
@@ -804,31 +809,70 @@ describe('SMTP error classification and secret redaction', () => {
     }
   });
 
-  test('552 message size exceeded on DATA -> temporary (does not break entire transport)', async () => {
-    const server = await startMockSmtpServer({
+  test('5xx on DATA (552 size/quota, 554 content policy) -> recipient; 452 on DATA -> temporary', async () => {
+    const server552 = await startMockSmtpServer({
       mode: 'starttls',
       tls: pki.validServer,
       authMechanisms: [],
       onDataBody: () => '552 5.3.4 Message size exceeds fixed maximum',
+    });
+    const server554 = await startMockSmtpServer({
+      mode: 'starttls',
+      tls: pki.validServer,
+      authMechanisms: [],
+      onDataCmd: () => '554 5.7.1 Message rejected by content policy',
+    });
+    const server452 = await startMockSmtpServer({
+      mode: 'starttls',
+      tls: pki.validServer,
+      authMechanisms: [],
+      onDataBody: () => '452 4.2.2 Mailbox temporarily full',
     });
     try {
       const transport = harness.createEmailTransport({
         now: () => Date.now(),
         tlsOptions: { ca: pki.caCertPem },
       });
-      const res = await transport.sendMessage({
+
+      const res552 = await transport.sendMessage({
         globalSettings: baseGlobalSettings({
-          smtp_port: server.port,
+          smtp_port: server552.port,
           smtp_auth_type: 'none',
         }),
         userSettings: {},
         recipient: { email: 'user@example.test' },
         message: sampleMessage(),
       });
-      assert.equal(res.ok, false);
-      assert.equal(res.failure, 'temporary');
+      assert.equal(res552.ok, false);
+      assert.equal(res552.failure, 'recipient');
+
+      const res554 = await transport.sendMessage({
+        globalSettings: baseGlobalSettings({
+          smtp_port: server554.port,
+          smtp_auth_type: 'none',
+        }),
+        userSettings: {},
+        recipient: { email: 'user@example.test' },
+        message: sampleMessage(),
+      });
+      assert.equal(res554.ok, false);
+      assert.equal(res554.failure, 'recipient');
+
+      const res452 = await transport.sendMessage({
+        globalSettings: baseGlobalSettings({
+          smtp_port: server452.port,
+          smtp_auth_type: 'none',
+        }),
+        userSettings: {},
+        recipient: { email: 'user@example.test' },
+        message: sampleMessage(),
+      });
+      assert.equal(res452.ok, false);
+      assert.equal(res452.failure, 'temporary');
     } finally {
-      await server.close();
+      await server552.close();
+      await server554.close();
+      await server452.close();
     }
   });
 
@@ -1133,6 +1177,67 @@ describe('Security, CRLF injection, Cyrillic, HTML escaping, and dot-stuffing', 
     assert.doesNotMatch(built.html, /Open in INTERA/);
     assert.match(built.html, /&lt;script&gt;alert\(&quot;xss&quot;\)&lt;\/script&gt;/);
     assert.match(built.html, /&lt;b&gt;bold&lt;\/b&gt; &amp; &#39;single&#39;/);
+    // Without Reply-To, both bodies include the "do not reply" notice.
+    assert.match(built.plainText, /Please do not reply to this email\./);
+    assert.match(built.html, /Please do not reply to this email\./);
+  });
+
+  test('omits "Please do not reply" footer sentence when Reply-To is configured', () => {
+    const withReplyTo = harness.buildMimeEmail({
+      fromEmail: 'notify@example.test',
+      fromName: 'INTERA',
+      replyTo: 'helpdesk@example.test',
+      toEmail: 'user@example.test',
+      subjectPrefix: '[INTERA]',
+      message: sampleMessage(),
+    });
+    assert.match(
+      withReplyTo.plainText,
+      /This is an automated notification from your INTERA instance\./,
+    );
+    assert.match(
+      withReplyTo.html,
+      /This is an automated notification from your INTERA instance\./,
+    );
+    assert.doesNotMatch(withReplyTo.plainText, /Please do not reply/i);
+    assert.doesNotMatch(withReplyTo.html, /Please do not reply/i);
+    assert.match(
+      withReplyTo.plainText,
+      /Manage your notification preferences in your INTERA profile\./,
+    );
+    assert.match(
+      withReplyTo.html,
+      /Manage your notification preferences in your INTERA profile\./,
+    );
+  });
+
+  test('parseSafeNotificationLink consistently rejects control chars across repeated calls', () => {
+    // Regression check: regex used with .test() must not retain global lastIndex state
+    // (a long match followed by a shorter string with control chars would miss it).
+    for (let i = 0; i < 4; i += 1) {
+      assert.equal(
+        harness.parseSafeNotificationLink(
+          'https://example.test/very/long/path/before/control\rchar',
+        ),
+        null,
+      );
+      assert.equal(
+        harness.parseSafeNotificationLink('https://a.test/x\ry'),
+        null,
+      );
+      assert.equal(
+        harness.parseSafeNotificationLink('https://example.test/\r'),
+        null,
+      );
+      assert.equal(
+        harness.parseSafeNotificationLink('https://example.test/a\nb'),
+        null,
+      );
+      assert.equal(
+        harness.parseSafeNotificationLink('  https://example.test/ok  '),
+        'https://example.test/ok',
+      );
+    }
   });
 
   test('dot-stuffing protects lone "." and leading-dot lines on the wire during SMTP DATA', async () => {
@@ -1208,5 +1313,219 @@ describe('Settings validation edge cases', () => {
         ),
       (err) => err.reason === 'credentials_invalid',
     );
+  });
+
+  test('supports internationalized (Unicode and punycode) domains in sender, Reply-To, and recipient', async () => {
+    assert.equal(
+      harness.normalizeEmailAddress('info@xn--80ak6aa92e.xn--p1ai'),
+      'info@xn--80ak6aa92e.xn--p1ai',
+    );
+    assert.equal(
+      harness.normalizeEmailAddress('ivan@почта.рф'),
+      'ivan@xn--80a1acny.xn--p1ai',
+    );
+    assert.equal(
+      harness.normalizeEmailAddress('support@bücher.de'),
+      'support@xn--bcher-kva.de',
+    );
+    assert.equal(harness.isValidEmailAddress('info@xn--80ak6aa92e.xn--p1ai'), true);
+    assert.equal(harness.isValidEmailAddress('ivan@почта.рф'), true);
+    assert.equal(harness.isValidEmailAddress('user@xn--'), false);
+    assert.equal(harness.isValidEmailAddress('user@example.xn--'), false);
+    assert.equal(harness.isValidEmailAddress('user@127.0.0.1'), false);
+    assert.equal(harness.isValidEmailAddress('user@127.1'), false);
+    assert.equal(harness.isValidEmailAddress('иван@почта.рф'), false);
+    assert.equal(
+      harness.parseSmtpHost('smtp.почта.рф'),
+      'smtp.xn--80a1acny.xn--p1ai',
+    );
+
+    // Non-ASCII local parts are rejected with a clear SMTPUTF8 explanation.
+    assert.throws(
+      () =>
+        harness.parseSmtpConfig(
+          baseGlobalSettings({ from_email: 'иван@почта.рф' }),
+        ),
+      (err) =>
+        err.reason === 'address_invalid' &&
+        /ASCII/i.test(err.message) &&
+        /SMTPUTF8/i.test(err.message),
+    );
+    assert.throws(
+      () =>
+        harness.parseSmtpConfig(
+          baseGlobalSettings({ reply_to: 'поддержка@почта.рф' }),
+        ),
+      (err) =>
+        err.reason === 'address_invalid' &&
+        /ASCII/i.test(err.message) &&
+        /SMTPUTF8/i.test(err.message),
+    );
+    const badProfileRecipient = harness.resolveRecipientEmail(
+      {},
+      { email: 'иван@почта.рф' },
+    );
+    assert.equal(badProfileRecipient.ok, false);
+    assert.match(badProfileRecipient.error, /ASCII/i);
+
+    const badManualRecipient = harness.resolveRecipientEmail(
+      { use_profile_email: false, email_address: 'иван@почта.рф' },
+      { email: 'ok@example.test' },
+    );
+    assert.equal(badManualRecipient.ok, false);
+    assert.match(badManualRecipient.error, /ASCII/i);
+
+    // End-to-end delivery sends ASCII punycode on the wire and in headers/Message-ID.
+    const server = await startMockSmtpServer({
+      mode: 'starttls',
+      tls: pki.validServer,
+      authMechanisms: [],
+    });
+    try {
+      const transport = harness.createEmailTransport({
+        now: () => Date.UTC(2026, 11, 24, 9, 0, 0),
+        hostname: () => 'intera-worker',
+        tlsOptions: { ca: pki.caCertPem },
+      });
+      const globalSettings = baseGlobalSettings({
+        smtp_port: server.port,
+        smtp_auth_type: 'none',
+        from_email: 'alerts@почта.рф',
+        reply_to: 'support@bücher.de',
+      });
+
+      const unicodeSend = await transport.sendMessage({
+        globalSettings,
+        userSettings: {},
+        recipient: { email: 'ivan@почта.рф' },
+        message: sampleMessage(),
+      });
+      assert.equal(unicodeSend.ok, true);
+      assert.match(
+        unicodeSend.externalReference,
+        /^<[^@\s]+@xn--80a1acny\.xn--p1ai>$/,
+      );
+
+      const firstSession = server.sessions[0];
+      assert.equal(firstSession.mailFrom, 'alerts@xn--80a1acny.xn--p1ai');
+      assert.deepEqual(firstSession.rcptTo, ['ivan@xn--80a1acny.xn--p1ai']);
+
+      const parsedFirst = parseMultipartEmail(firstSession.rawData);
+      assert.equal(
+        parsedFirst.headers.get('from')[0],
+        'INTERA Notifications <alerts@xn--80a1acny.xn--p1ai>',
+      );
+      assert.equal(
+        parsedFirst.headers.get('to')[0],
+        '<ivan@xn--80a1acny.xn--p1ai>',
+      );
+      assert.equal(
+        parsedFirst.headers.get('reply-to')[0],
+        '<support@xn--bcher-kva.de>',
+      );
+      assert.equal(
+        parsedFirst.headers.get('message-id')[0],
+        unicodeSend.externalReference,
+      );
+
+      const punycodeSend = await transport.sendMessage({
+        globalSettings: baseGlobalSettings({
+          smtp_port: server.port,
+          smtp_auth_type: 'none',
+          from_email: 'info@xn--80ak6aa92e.xn--p1ai',
+        }),
+        userSettings: {
+          use_profile_email: false,
+          email_address: 'ops@xn--80ak6aa92e.xn--p1ai',
+        },
+        recipient: { email: null },
+        message: sampleMessage(),
+      });
+      assert.equal(punycodeSend.ok, true);
+      assert.equal(server.sessions[1].mailFrom, 'info@xn--80ak6aa92e.xn--p1ai');
+      assert.deepEqual(server.sessions[1].rcptTo, [
+        'ops@xn--80ak6aa92e.xn--p1ai',
+      ]);
+    } finally {
+      await server.close();
+    }
+  });
+
+  test('selects safe EHLO identity (FQDN or local address literal) without impersonating sender domain', async () => {
+    assert.equal(
+      harness.resolveEhloIdentity('10.0.0.5', 'worker-01.intera.example'),
+      'worker-01.intera.example',
+    );
+    assert.equal(
+      harness.resolveEhloIdentity('10.0.0.5', 'container-a1b2c3'),
+      '[10.0.0.5]',
+    );
+    assert.equal(
+      harness.resolveEhloIdentity('10.0.0.5', 'macbook.local'),
+      '[10.0.0.5]',
+    );
+    assert.equal(
+      harness.resolveEhloIdentity('10.0.0.5', 'localhost.localdomain'),
+      '[10.0.0.5]',
+    );
+    assert.equal(
+      harness.resolveEhloIdentity('::ffff:10.0.0.5', 'intera-worker'),
+      '[10.0.0.5]',
+    );
+    assert.equal(
+      harness.resolveEhloIdentity('2001:db8::1', 'intera-worker'),
+      '[IPv6:2001:db8::1]',
+    );
+    assert.equal(
+      harness.resolveEhloIdentity('fe80::1%eth0', 'intera-worker'),
+      '[IPv6:fe80::1]',
+    );
+    assert.equal(
+      harness.resolveEhloIdentity(undefined, 'intera-worker'),
+      '[127.0.0.1]',
+    );
+
+    const server = await startMockSmtpServer({
+      mode: 'starttls',
+      tls: pki.validServer,
+      authMechanisms: [],
+    });
+    try {
+      const literalTransport = harness.createEmailTransport({
+        now: () => Date.now(),
+        hostname: () => 'docker-1234',
+        tlsOptions: { ca: pki.caCertPem },
+      });
+      await literalTransport.testTransport({
+        globalSettings: baseGlobalSettings({
+          smtp_port: server.port,
+          smtp_auth_type: 'none',
+          from_email: 'alerts@gmail.com',
+        }),
+      });
+      assert.deepEqual(
+        server.sessions[0].commands.filter((c) => c.startsWith('EHLO ')),
+        ['EHLO [127.0.0.1]', 'EHLO [127.0.0.1]'],
+      );
+
+      const fqdnTransport = harness.createEmailTransport({
+        now: () => Date.now(),
+        hostname: () => 'relay.intera.example',
+        tlsOptions: { ca: pki.caCertPem },
+      });
+      await fqdnTransport.testTransport({
+        globalSettings: baseGlobalSettings({
+          smtp_port: server.port,
+          smtp_auth_type: 'none',
+          from_email: 'alerts@gmail.com',
+        }),
+      });
+      assert.deepEqual(
+        server.sessions[1].commands.filter((c) => c.startsWith('EHLO ')),
+        ['EHLO relay.intera.example', 'EHLO relay.intera.example'],
+      );
+    } finally {
+      await server.close();
+    }
   });
 });

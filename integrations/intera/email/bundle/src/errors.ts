@@ -242,11 +242,12 @@ export function emailFailureReason(
  * - `permanent` marks the ENTIRE transport broken immediately: used ONLY for
  *   transport-level misconfiguration (bad settings, TLS/STARTTLS failure,
  *   AUTH 530/534/535/538, 5xx on MAIL FROM, or 530 auth-required).
- * - `recipient` marks only the individual user's channel and keeps the
- *   transport healthy: used for 5xx rejections on RCPT TO (550/551/553/554 or
- *   5.1.x / 5.2.x), except 530.
+ * - `recipient` marks only the individual user's channel without retrying and
+ *   keeps the transport healthy: used for 5xx rejections on RCPT TO
+ *   (550/551/553/554 or 5.1.x / 5.2.x) and 5xx rejections on DATA
+ *   (552 message too large / mailbox full, 554 content policy), except 530.
  * - `temporary` retries on Core's schedule: used for network errors, timeouts,
- *   4xx replies (421/450/451/452), and DATA-stage failures.
+ *   and 4xx replies (421/450/451/452).
  */
 export function classifyEmailFailure(
   error: unknown,
@@ -279,7 +280,7 @@ export function classifyEmailFailure(
     return statusCode >= 500 ? 'permanent' : 'temporary';
   }
 
-  if (stage === 'rcpt_to') {
+  if (stage === 'rcpt_to' || stage === 'data_cmd' || stage === 'data_body') {
     return statusCode >= 500 ? 'recipient' : 'temporary';
   }
 
@@ -287,7 +288,5 @@ export function classifyEmailFailure(
     return 'permanent';
   }
 
-  // Greeting / EHLO / DATA 5xx: avoid marking the whole transport broken on
-  // single-message DATA rejections (e.g. 552 size or content policy).
   return 'temporary';
 }

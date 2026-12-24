@@ -104,11 +104,13 @@ Core):
   required, and `5xx` rejections on `MAIL FROM`.
 - **`recipient`** (no retry, marks only the recipient's channel and keeps the
   transport healthy): missing/invalid recipient email (including an INTERA
-  account with no deliverable profile email when `use_profile_email` is enabled)
-  and `5xx` rejections on `RCPT TO` (`550`/`551`/`553`/`554`, `5.1.x`, `5.2.x`).
+  account with no deliverable profile email when `use_profile_email` is enabled),
+  `5xx` rejections on `RCPT TO` (`550`/`551`/`553`/`554`, `5.1.x`, `5.2.x`), and
+  `5xx` rejections on `DATA` (`552` message size / mailbox full, `554` content
+  policy).
 - **`temporary`** (Core retries on its schedule: 1 / 5 / 15 min): network and
-  DNS errors, socket/hook timeouts, `4xx` replies (`421`, `450`, `451`, `452`),
-  and `DATA`-stage failures.
+  DNS errors, socket/hook timeouts, and `4xx` replies (`421`, `450`, `451`,
+  `452`).
 
 Connection test (`testTransport`) failures attach Core failure reason codes
 (`address_invalid`, `credentials_invalid`, `credentials_rejected`, `tls_error`,
