@@ -15,7 +15,6 @@ export interface IPaginatedResult<T> {
   items: T[];
   totalCount: number | null;
   pagesFetched: number;
-  truncated: boolean;
 }
 
 export class Powersoft365ApiError extends Error {
@@ -331,6 +330,16 @@ export class Powersoft365Client {
     );
   }
 
+  /**
+   * Shares one in-flight upstream load across concurrent callers for the same
+   * credential and cache key.
+   *
+   * Callers intentionally do NOT pass their own `AbortSignal` into `load` —
+   * otherwise cancelling one caller would abort the shared fetch for every
+   * concurrent reader on the same key. Each caller stops waiting independently
+   * via `awaitWithSignal` while the shared load stays bounded by request
+   * timeouts, `max_pages`, and `pagination_timeout_sec`.
+   */
   cachedRead<T>(cacheKey: string, ttlMs: number, load: () => Promise<T>): Promise<T> {
     return cached(`${this.credentialHash}:${cacheKey}`, ttlMs, load);
   }
@@ -339,9 +348,9 @@ export class Powersoft365Client {
    * Paginates a GET list endpoint that returns `{ [listField]: [...] }` for
    * `page_number` / `page_size` (optionally preceded by a count call).
    *
-   * Respects `config.maxPages`, `config.paginationTimeoutMs`, and `signal` so
-   * unfiltered endpoints (`list_accounting_transactions`, `list_journal_entries`)
-   * never stall beyond Core's 30-second datasource deadline.
+   * Fails with a clear error rather than returning silently truncated rows
+   * whenever the dataset exceeds `max_pages * page_size` or exhausts
+   * `pagination_timeout_sec`.
    */
   async paginateGet<T extends PowersoftObject>(options: {
     path: string;
@@ -351,14 +360,22 @@ export class Powersoft365Client {
     pageSize?: number;
     maxPages?: number;
     paginationTimeoutMs?: number;
+    narrowHint?: string;
     signal?: AbortSignal;
   }): Promise<IPaginatedResult<T>> {
     const pageSize = options.pageSize ?? this.config.pageSize;
     const maxPages = options.maxPages ?? this.config.maxPages;
-    const deadline = Date.now() + (options.paginationTimeoutMs ?? this.config.paginationTimeoutMs);
+    const paginationTimeoutMs = options.paginationTimeoutMs ?? this.config.paginationTimeoutMs;
+    const deadline = Date.now() + paginationTimeoutMs;
+    const maxRecords = maxPages * pageSize;
+    const hintSuffix = options.narrowHint ?? 'raise max_pages or page_size';
 
     let totalCount: number | null = null;
     if (options.countField !== undefined) {
+      // Powersoft365 REST API v2026.020 protocol for paginated GET lists
+      // (`list_banks`, `list_journal_entries`, `list_accounting_transactions`):
+      // omitting `page_number` and `page_size` is the documented count-only
+      // call returning `{ api_response, [countField] }` without row data.
       const remainingMs = Math.max(1_000, Math.min(SINGLE_REQUEST_TIMEOUT_MS, deadline - Date.now()));
       const countRes = await this.get(options.path, options.query, {
         timeoutMs: remainingMs,
@@ -368,7 +385,13 @@ export class Powersoft365Client {
       if (typeof rawTotal === 'number' && Number.isFinite(rawTotal)) {
         totalCount = rawTotal;
         if (totalCount === 0) {
-          return { items: [], totalCount: 0, pagesFetched: 0, truncated: false };
+          return { items: [], totalCount: 0, pagesFetched: 0 };
+        }
+        if (totalCount > maxRecords) {
+          throw new Powersoft365ApiError(
+            400,
+            `Powersoft365: GET ${options.path} has ${totalCount} records, exceeding the configured limit of ${maxRecords} (max_pages=${maxPages}, page_size=${pageSize}) — ${hintSuffix}`,
+          );
         }
       }
     }
@@ -376,7 +399,6 @@ export class Powersoft365Client {
     const totalPages = totalCount !== null ? Math.ceil(totalCount / pageSize) : null;
     const items: T[] = [];
     let pagesFetched = 0;
-    let truncated = false;
 
     for (let page = 1; page <= maxPages; page += 1) {
       if (totalPages !== null && page > totalPages) {
@@ -389,8 +411,11 @@ export class Powersoft365Client {
       }
       const remainingMs = deadline - Date.now();
       if (page > 1 && remainingMs <= 0) {
-        truncated = true;
-        break;
+        const progress = totalCount !== null ? `${items.length} of ${totalCount}` : `${items.length}`;
+        throw new Powersoft365ApiError(
+          0,
+          `Powersoft365: GET ${options.path} exceeded the pagination time budget (${Math.round(paginationTimeoutMs / 1_000)}s) after ${pagesFetched} page(s) (${progress} records) — raise page_size or pagination_timeout_sec`,
+        );
       }
 
       const res = await this.get(
@@ -427,17 +452,24 @@ export class Powersoft365Client {
       if (totalCount !== null && items.length >= totalCount) {
         break;
       }
-      if (page === maxPages && (totalPages === null || totalPages > maxPages)) {
-        truncated = true;
+      if (page === maxPages && (totalPages === null || totalPages > maxPages || items.length < (totalCount ?? Infinity))) {
+        throw new Powersoft365ApiError(
+          400,
+          `Powersoft365: GET ${options.path} reached the configured limit of ${maxRecords} records (max_pages=${maxPages}, page_size=${pageSize}) with more rows remaining — ${hintSuffix}`,
+        );
       }
     }
 
-    return { items, totalCount, pagesFetched, truncated };
+    return { items, totalCount, pagesFetched };
   }
 
   /**
    * Paginates a POST `filter_define` endpoint following Powersoft365's
    * `only_counted: "Y"` (count) -> `only_counted: "N"` (pages) protocol.
+   *
+   * Fails with a clear error rather than returning silently truncated rows
+   * whenever the dataset exceeds `max_pages * page_size` or exhausts
+   * `pagination_timeout_sec`.
    */
   async paginatePost<T extends PowersoftObject>(options: {
     path: string;
@@ -447,11 +479,15 @@ export class Powersoft365Client {
     pageSize?: number;
     maxPages?: number;
     paginationTimeoutMs?: number;
+    narrowHint?: string;
     signal?: AbortSignal;
   }): Promise<IPaginatedResult<T>> {
     const pageSize = options.pageSize ?? this.config.pageSize;
     const maxPages = options.maxPages ?? this.config.maxPages;
-    const deadline = Date.now() + (options.paginationTimeoutMs ?? this.config.paginationTimeoutMs);
+    const paginationTimeoutMs = options.paginationTimeoutMs ?? this.config.paginationTimeoutMs;
+    const deadline = Date.now() + paginationTimeoutMs;
+    const maxRecords = maxPages * pageSize;
+    const hintSuffix = options.narrowHint ?? 'raise max_pages or page_size';
 
     let totalCount: number | null = null;
     if (options.countField !== undefined) {
@@ -472,7 +508,13 @@ export class Powersoft365Client {
       if (typeof rawTotal === 'number' && Number.isFinite(rawTotal)) {
         totalCount = rawTotal;
         if (totalCount === 0) {
-          return { items: [], totalCount: 0, pagesFetched: 0, truncated: false };
+          return { items: [], totalCount: 0, pagesFetched: 0 };
+        }
+        if (totalCount > maxRecords) {
+          throw new Powersoft365ApiError(
+            400,
+            `Powersoft365: POST ${options.path} has ${totalCount} records, exceeding the configured limit of ${maxRecords} (max_pages=${maxPages}, page_size=${pageSize}) — ${hintSuffix}`,
+          );
         }
       }
     }
@@ -480,7 +522,6 @@ export class Powersoft365Client {
     const totalPages = totalCount !== null ? Math.ceil(totalCount / pageSize) : null;
     const items: T[] = [];
     let pagesFetched = 0;
-    let truncated = false;
 
     for (let page = 1; page <= maxPages; page += 1) {
       if (totalPages !== null && page > totalPages) {
@@ -493,8 +534,11 @@ export class Powersoft365Client {
       }
       const remainingMs = deadline - Date.now();
       if (page > 1 && remainingMs <= 0) {
-        truncated = true;
-        break;
+        const progress = totalCount !== null ? `${items.length} of ${totalCount}` : `${items.length}`;
+        throw new Powersoft365ApiError(
+          0,
+          `Powersoft365: POST ${options.path} exceeded the pagination time budget (${Math.round(paginationTimeoutMs / 1_000)}s) after ${pagesFetched} page(s) (${progress} records) — raise page_size or pagination_timeout_sec`,
+        );
       }
 
       const res = await this.post(
@@ -537,11 +581,14 @@ export class Powersoft365Client {
       if (totalCount !== null && items.length >= totalCount) {
         break;
       }
-      if (page === maxPages && (totalPages === null || totalPages > maxPages)) {
-        truncated = true;
+      if (page === maxPages && (totalPages === null || totalPages > maxPages || items.length < (totalCount ?? Infinity))) {
+        throw new Powersoft365ApiError(
+          400,
+          `Powersoft365: POST ${options.path} reached the configured limit of ${maxRecords} records (max_pages=${maxPages}, page_size=${pageSize}) with more rows remaining — ${hintSuffix}`,
+        );
       }
     }
 
-    return { items, totalCount, pagesFetched, truncated };
+    return { items, totalCount, pagesFetched };
   }
 }

@@ -772,10 +772,23 @@ describe('Powersoft365 integration bundle', () => {
     assert.ok(manifest.setup_guide.length > 50);
 
     for (const ds of dataSources) {
-      assert.ok(
-        ds.fields.some((f) => f.identity === true),
-        `${ds.id} must declare at least one identity field`,
-      );
+      if (ds.id === 'ps_sales') {
+        assert.equal(
+          ds.fields.some((f) => f.identity === true),
+          false,
+          'ps_sales is an aggregated report without a stable row identity',
+        );
+        assert.equal(
+          ds.fields.some((f) => f.name === 'sale_row_id'),
+          false,
+          'ps_sales must not expose a synthetic sale_row_id column',
+        );
+      } else {
+        assert.ok(
+          ds.fields.some((f) => f.identity === true),
+          `${ds.id} must declare at least one identity field`,
+        );
+      }
       assert.equal(ds.parameters, undefined, `${ds.id} must not declare unbound parameters`);
     }
   });
@@ -981,6 +994,7 @@ describe('Powersoft365 integration bundle', () => {
     assert.equal(goodwill.account_code_365, '001110'); // preserves leading zeros
     assert.equal(goodwill.account_class, 'ASSET');
     assert.equal(goodwill.is_bank_account, false);
+    assert.equal(goodwill.currency_code, null); // non-bank accounts carry no currency in list_accounts
     const cashAcc = accountRows.find((r) => r.account_id === '124001');
     assert.equal(cashAcc.is_bank_account, true);
     assert.equal(cashAcc.currency_code, 'USD'); // inherited from list_banks
@@ -1011,8 +1025,15 @@ describe('Powersoft365 integration bundle', () => {
     assert.equal(exempt.effective_rate, 0);
     assert.equal(exempt.status, 'inactive');
 
-    // 6. ps_customers — customers only, balance mapped, person vs company display_name
-    const customerRows = await getSource('ps_customers').getData({}, { config });
+    // 6. ps_customers — customers only, balance mapped, person vs company display_name, no fabricated currency_code
+    const customersSource = getSource('ps_customers');
+    assert.equal(
+      customersSource.fields.some((f) => f.name === 'currency_code'),
+      false,
+      'ps_customers must leave currency_code unmapped when API omits it',
+    );
+    assert.equal('currency_code' in customersSource.providesGlobal.fieldMap, false);
+    const customerRows = await customersSource.getData({}, { config });
     assert.equal(customerRows.length, 2);
     const alex = customerRows.find((r) => r.customer_code_365 === '00100010');
     assert.equal(alex.display_name, 'ALEX BALDWIN');
@@ -1020,18 +1041,29 @@ describe('Powersoft365 integration bundle', () => {
     assert.equal(alex.is_supplier, false);
     assert.equal(alex.balance, 245.5);
     assert.equal(alex.account_code_365, '1221102');
+    assert.equal('currency_code' in alex, false);
     const acme = customerRows.find((r) => r.customer_code_365 === '10000099');
     assert.equal(acme.display_name, 'Acme Trading Ltd');
     assert.equal(acme.status, 'inactive');
 
-    // 7. ps_customer_receipts — direction + positive magnitude + signed_amount + bank_account_id
-    const paymentRows = await getSource('ps_customer_receipts').getData({}, { config });
+    // 7. ps_customer_receipts — direction + positive magnitude + signed_amount + bank_account_id, no fabricated currency_code
+    const receiptsSource = getSource('ps_customer_receipts');
+    assert.equal(
+      receiptsSource.fields.some((f) => f.name === 'currency_code'),
+      false,
+      'ps_customer_receipts must leave currency_code unmapped when API omits it',
+    );
+    assert.equal('currency_code' in receiptsSource.providesGlobal.fieldMap, false);
+    assert.equal(receiptsSource.providesGlobal.fieldMap.bank_currency_code, 'bank_currency_code');
+    const paymentRows = await receiptsSource.getData({}, { config });
     assert.equal(paymentRows.length, 2);
     const receipt = paymentRows.find((r) => r.transaction_code_365 === '00100002');
     assert.equal(receipt.payment_direction, 'receipt');
     assert.equal(receipt.amount, 111);
     assert.equal(receipt.signed_amount, 111);
     assert.equal(receipt.bank_account_id, 'CASH');
+    assert.equal(receipt.bank_currency_code, 'EUR');
+    assert.equal('currency_code' in receipt, false);
     const refund = paymentRows.find((r) => r.transaction_code_365 === '10002569');
     assert.equal(refund.payment_direction, 'disbursement');
     assert.equal(refund.amount, 1000);
@@ -1132,7 +1164,8 @@ describe('Powersoft365 integration bundle', () => {
     assert.equal(salesCall.body.filter_define.request_password_365, TEST_SALES_PASSWORD);
   });
 
-  it('enforces max_pages cap, pagination deadline, and forwards context.signal to fetch', async () => {
+  it('fails rather than truncates when max_pages or pagination_timeout_sec is exceeded, and isolates caller cancellation across shared in-flight loads', async () => {
+    // 1. Fail-fast when GET count exceeds max_pages * page_size (both ps_journal_entries and ps_accounting_transactions)
     const config = freshConfig({ page_size: 10, max_pages: 2 });
     const calls = [];
     globalThis.fetch = createMockFetch(calls, {
@@ -1140,61 +1173,113 @@ describe('Powersoft365 integration bundle', () => {
         if (!url.searchParams.has('page_number')) {
           return jsonHttpResponse(okResponse({ total_count_list_journal_entries: 500 }));
         }
-        const page = Number(url.searchParams.get('page_number'));
-        const size = Number(url.searchParams.get('page_size'));
-        const batch = Array.from({ length: size }, (_, idx) => ({
-          journal_entry_id_365: String((page - 1) * size + idx + 1),
-          transaction_code_365: `TX-${page}`,
-          reference_number: `REF-${page}`,
-          transaction_date_local: '2026-11-18',
-          transaction_date_utc0: '2026-11-18 08:00:00',
-          type_code_365: 'SI',
-          type_description: 'Sales Invoice',
-          cost_center: '',
-          interface_flag: 'Unprocessed',
-          interface_status: 'Open',
-          interface_date: '',
-          account_code_365: '122102',
-          account_name: 'DEBTORS',
-          debit_credit: 'DR',
-          amount: 10,
-        }));
-        return jsonHttpResponse(okResponse({ list_journal_entries: batch }));
+        throw new Error('should not fetch data pages after count exceeds max_pages * page_size');
+      },
+      '/list_accounting_transactions': (url) => {
+        if (!url.searchParams.has('page_number')) {
+          return jsonHttpResponse(okResponse({ total_count_list_transactions: 25 }));
+        }
+        throw new Error('should not fetch data pages after count exceeds max_pages * page_size');
       },
     });
 
-    const rows = await getSource('ps_journal_entries').getData({}, { config });
-    assert.equal(rows.length, 20);
-    const jeCalls = calls.filter((c) => c.pathname === '/list_journal_entries');
-    assert.equal(jeCalls.length, 3); // 1 count call + 2 data pages (capped at max_pages=2)
-    assert.ok(jeCalls.every((c) => c.signal instanceof AbortSignal));
+    await assert.rejects(
+      () => getSource('ps_journal_entries').getData({}, { config }),
+      /500 records.*max_pages=2.*page_size=10.*raise max_pages or page_size/,
+    );
+    await assert.rejects(
+      () => getSource('ps_accounting_transactions').getData({}, { config }),
+      /25 records.*max_pages=2.*page_size=10.*raise max_pages or page_size/,
+    );
+    assert.equal(
+      calls.filter((c) => c.pathname === '/list_journal_entries').length,
+      1,
+      'must fail immediately after the count call without fetching wasted pages',
+    );
+    assert.equal(
+      calls.filter((c) => c.pathname === '/list_accounting_transactions').length,
+      1,
+    );
 
-    // Verify pagination deadline stops cleanly after page 1 when budget expires
-    const client = new harness.Powersoft365Client(harness.parsePowersoft365Config(freshConfig({ page_size: 10, max_pages: 50 })));
+    // 2. Fail on POST count overflow too (ps_customers)
+    const postConfig = freshConfig({ page_size: 10, max_pages: 2 });
+    globalThis.fetch = createMockFetch([], {
+      '/list_customers': (_url, _method, body) => {
+        if (body.filter_define.only_counted === 'Y') {
+          return jsonHttpResponse(okResponse({ total_count_list_customers: 21, list_customers: null }));
+        }
+        throw new Error('should fail fast on count overflow');
+      },
+    });
+    await assert.rejects(
+      () => getSource('ps_customers').getData({}, { config: postConfig }),
+      /21 records.*max_pages=2.*page_size=10/,
+    );
+
+    // 3. Fail when pagination time budget expires mid-read (never silently return partial pages)
+    const client = new harness.Powersoft365Client(
+      harness.parsePowersoft365Config(freshConfig({ page_size: 10, max_pages: 50 })),
+    );
     globalThis.fetch = async (input) => {
       const url = new URL(String(input));
       if (!url.searchParams.has('page_number')) {
-        return jsonHttpResponse(okResponse({ total_count_list_journal_entries: 500 }));
+        return jsonHttpResponse(okResponse({ total_count_list_journal_entries: 30 }));
       }
       await new Promise((resolve) => setTimeout(resolve, 25));
       const batch = Array.from({ length: 10 }, (_, idx) => ({ journal_entry_id_365: String(idx + 1) }));
       return jsonHttpResponse(okResponse({ list_journal_entries: batch }));
     };
-    const timed = await client.paginateGet({
-      path: '/list_journal_entries',
-      query: { interface_flag: 'all', interface_status: 'all' },
-      listField: 'list_journal_entries',
-      countField: 'total_count_list_journal_entries',
-      pageSize: 10,
-      maxPages: 50,
-      paginationTimeoutMs: 15,
-    });
-    assert.equal(timed.pagesFetched, 1);
-    assert.equal(timed.truncated, true);
+    await assert.rejects(
+      () =>
+        client.paginateGet({
+          path: '/list_journal_entries',
+          query: { interface_flag: 'all', interface_status: 'all' },
+          listField: 'list_journal_entries',
+          countField: 'total_count_list_journal_entries',
+          pageSize: 10,
+          maxPages: 50,
+          paginationTimeoutMs: 15,
+        }),
+      /exceeded the pagination time budget/,
+    );
 
-    // Verify AbortSignal stops an in-flight fetch immediately
-    const abortConfig = freshConfig();
-    const controller = new AbortController();
+    // 4. Shared in-flight load: cancelling the first caller must NOT abort concurrent callers on the same key
+    const sharedConfig = freshConfig();
+    let resolveCurrencies;
+    let currencyFetches = 0;
+    globalThis.fetch = createMockFetch([], {
+      '/list_currencies': () => {
+        currencyFetches += 1;
+        return new Promise((resolve) => {
+          resolveCurrencies = () => resolve(jsonHttpResponse(okResponse({ list_currencies: FIXTURES.currencies })));
+        });
+      },
+    });
+
+    const controller1 = new AbortController();
+    const controller2 = new AbortController();
+    const firstCall = getSource('ps_currencies').getData(
+      {},
+      { config: sharedConfig, signal: controller1.signal },
+    );
+    const secondCall = getSource('ps_currencies').getData(
+      {},
+      { config: sharedConfig, signal: controller2.signal },
+    );
+
+    // Wait a microtask so both callers share the same in-flight fetch, then cancel only caller 1
+    await new Promise((resolve) => setTimeout(resolve, 10));
+    controller1.abort(new DOMException('Caller 1 cancelled', 'AbortError'));
+    await assert.rejects(() => firstCall, /Abort|cancelled/i);
+
+    resolveCurrencies();
+    const secondRows = await secondCall;
+    assert.equal(currencyFetches, 1, 'both callers must share one upstream request');
+    assert.equal(secondRows.length, 2, 'caller 2 must succeed even after caller 1 was cancelled');
+
+    // 5. Direct uncached client.get still respects an explicit AbortSignal
+    const directClient = new harness.Powersoft365Client(harness.parsePowersoft365Config(freshConfig()));
+    const directController = new AbortController();
     globalThis.fetch = (_url, init) =>
       new Promise((_resolve, reject) => {
         if (init?.signal?.aborted) {
@@ -1207,13 +1292,108 @@ describe('Powersoft365 integration bundle', () => {
           { once: true },
         );
       });
+    const directPending = directClient.get('/test_login', {}, { signal: directController.signal });
+    directController.abort(new DOMException('Direct abort', 'AbortError'));
+    await assert.rejects(() => directPending, /Abort|Direct abort/i);
+  });
 
-    const pending = getSource('ps_currencies').getData(
-      {},
-      { config: abortConfig, signal: controller.signal },
+  it('requires company_id when GET /settings omits VAT, TIN, and store_code_365', async () => {
+    const emptySettings = okResponse({
+      settings: {
+        store_code_365: '',
+        station_code_365: '1003',
+        total_decimals: 2,
+        default_currency: { currency_code_365: 'EUR' },
+        company_info: {
+          company_name: 'Unnamed Co',
+          company_name_in_reports: '',
+          vat_registration_number: '',
+          tax_identification_number: '',
+        },
+      },
+    });
+    globalThis.fetch = createMockFetch([], {
+      '/settings': () => jsonHttpResponse(emptySettings),
+    });
+
+    const missingIdConfig = freshConfig();
+    await assert.rejects(
+      () => builtBundle.testConnection({ config: missingIdConfig, instanceId: null, instanceSlug: null }),
+      /company_id/,
     );
-    controller.abort(new DOMException('Caller cancelled', 'AbortError'));
-    await assert.rejects(() => pending, /Abort|cancelled/i);
+    await assert.rejects(
+      () => getSource('ps_organisation').getData({}, { config: missingIdConfig }),
+      /company_id/,
+    );
+
+    const explicitIdConfig = freshConfig({ company_id: 'tenant-cy-01' });
+    const conn = await builtBundle.testConnection({
+      config: explicitIdConfig,
+      instanceId: 'inst-2',
+      instanceSlug: 'ps2',
+    });
+    assert.match(conn.detail, /Unnamed Co/);
+    const orgRows = await getSource('ps_organisation').getData({}, { config: explicitIdConfig });
+    assert.equal(orgRows[0].organisation_id, 'tenant-cy-01');
+    assert.equal(orgRows[0].source_company_id, 'tenant-cy-01');
+  });
+
+  it('computes resolveDateWindow accurately when only an upper bound is provided', () => {
+    const nowMs = Date.parse('2026-12-24T12:00:00Z');
+    const emptyShape = harness.analyzeQuery({});
+
+    // Upper bound older than now - historyDays must anchor lower bound at upper - historyDays
+    const historicalUpper = harness.resolveDateWindow(
+      emptyShape,
+      { to: '2025-01-31' },
+      ['receipt_date_local'],
+      90,
+      nowMs,
+    );
+    assert.deepEqual(historicalUpper, { fromDate: '2024-11-02', toDate: '2025-02-01' });
+
+    // Same via query filter upper bound (`<=`)
+    const filterUpperShape = harness.analyzeQuery(
+      {
+        filter: {
+          type: 'condition',
+          field: 'receipt_date_local',
+          operator: '<=',
+          value: '2025-01-31',
+        },
+      },
+      undefined,
+      undefined,
+      'UTC',
+    );
+    const filterUpper = harness.resolveDateWindow(
+      filterUpperShape,
+      {},
+      ['receipt_date_local'],
+      90,
+      nowMs,
+    );
+    assert.deepEqual(filterUpper, { fromDate: '2024-11-02', toDate: '2025-02-01' });
+
+    // Upper bound in the future still anchors lower bound at now - historyDays (never pushes lower into the future)
+    const futureUpper = harness.resolveDateWindow(
+      emptyShape,
+      { to: '2027-06-01' },
+      ['receipt_date_local'],
+      90,
+      nowMs,
+    );
+    assert.deepEqual(futureUpper, { fromDate: '2026-09-25', toDate: '2027-06-02' });
+
+    // Both bounds explicit
+    const explicitBoth = harness.resolveDateWindow(
+      emptyShape,
+      { from: '2025-01-10', to: '2025-01-31' },
+      ['receipt_date_local'],
+      90,
+      nowMs,
+    );
+    assert.deepEqual(explicitBoth, { fromDate: '2025-01-09', toDate: '2025-02-01' });
   });
 
   it('executes evaluateDataQuery filters, grouping, aggregates, and sorting over loaded rows', async () => {

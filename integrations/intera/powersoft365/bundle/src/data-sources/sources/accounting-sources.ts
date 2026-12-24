@@ -41,7 +41,7 @@ export const journalEntriesSource: IPowersoft365SourceDefinition = {
   id: 'ps_journal_entries',
   name: 'General Ledger Journal Entries',
   description:
-    'Accounting journal entries from `GET /list_journal_entries?interface_flag=all&interface_status=all`. Powersoft365 does not support date-range filtering on this endpoint; reads are bounded by `max_pages` and `pagination_timeout_sec`.',
+    'Accounting journal entries from `GET /list_journal_entries?interface_flag=all&interface_status=all`. Powersoft365 does not support date-range filtering on this endpoint; reads fail with an error (never truncate silently) if they exceed `max_pages * page_size` or `pagination_timeout_sec`.',
   providesGlobal: POWERSOFT365_FINANCE_PROVISIONS.ps_journal_entries,
   fields: [
     text('journal_entry_id_365', 'Journal entry ID', { identity: true }),
@@ -110,7 +110,7 @@ export const accountingTransactionsSource: IPowersoft365SourceDefinition = {
   id: 'ps_accounting_transactions',
   name: 'Accounting Transactions (Flattened Lines)',
   description:
-    'Accounting transaction headers and flattened detail lines from `GET /list_accounting_transactions?interface_flag=all&interface_status=all`. Native datasource; `vat_rate` preserves Powersoft365 `vat_value` as a rate fraction (e.g. `0.17`), not a tax amount.',
+    'Accounting transaction headers and flattened detail lines from `GET /list_accounting_transactions?interface_flag=all&interface_status=all`. Native datasource; `vat_rate` preserves Powersoft365 `vat_value` as a rate fraction (e.g. `0.17`), not a tax amount. Fails rather than truncates if `max_pages * page_size` or `pagination_timeout_sec` is exceeded.',
   fields: [
     text('line_id', 'Transaction line ID', { identity: true }),
     text('transaction_code_365', 'Transaction code'),

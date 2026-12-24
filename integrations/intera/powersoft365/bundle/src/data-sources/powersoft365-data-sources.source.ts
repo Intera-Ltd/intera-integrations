@@ -51,7 +51,7 @@ function createDataSource(definition: IPowersoft365SourceDefinition): IDataSourc
 
     async getData(params: IDataSourceParams, context: IDataSourceContext): Promise<unknown[] | IDataSourcePage> {
       const config = readPowersoft365Config(context);
-      const reader = new Powersoft365Reader(config, context.signal);
+      const reader = new Powersoft365Reader(config);
       const readAtIso = new Date().toISOString();
       const shape = analyzeQuery(params, params.weekStart, undefined, params.timeZone);
       const rows = await awaitWithSignal(

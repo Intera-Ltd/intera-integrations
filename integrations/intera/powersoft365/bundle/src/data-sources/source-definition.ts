@@ -221,10 +221,11 @@ export function resolveDateWindow(
     }
   }
 
-  const effectiveLower =
-    lowerMs !== undefined ? lowerMs - ONE_DAY_MS : nowMs - historyDays * ONE_DAY_MS;
   const effectiveUpper =
     upperMs !== undefined ? upperMs + ONE_DAY_MS : nowMs + ONE_DAY_MS;
+  const lowerAnchor = upperMs !== undefined ? Math.min(upperMs, nowMs) : nowMs;
+  const effectiveLower =
+    lowerMs !== undefined ? lowerMs - ONE_DAY_MS : lowerAnchor - historyDays * ONE_DAY_MS;
 
   const clampedLower = Math.min(effectiveLower, effectiveUpper);
   return {

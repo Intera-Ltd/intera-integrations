@@ -175,9 +175,10 @@ export const accountsSource: IPowersoft365SourceDefinition = {
       const typeName = str(account.account_type_name);
       const typeCode = codeStr(account.account_type_code_365);
       const isBank = accountCode !== null && bankCurrencyByGlAccount.has(accountCode);
+      // `POST /list_accounts` returns no per-account currency; only bank-linked
+      // accounts carry an explicit currency from `GET /list_banks`.
       const currencyCode =
-        (accountCode !== null ? bankCurrencyByGlAccount.get(accountCode) : undefined) ??
-        meta.defaultCurrency;
+        accountCode !== null ? (bankCurrencyByGlAccount.get(accountCode) ?? null) : null;
 
       return {
         account_id: accountCode,

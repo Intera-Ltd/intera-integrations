@@ -23,23 +23,18 @@ export async function testConnection(
   const reader = new Powersoft365Reader(config);
   await reader.testConnection();
   await reader.testLogin();
-  const settings = await reader.settings();
+  const [settings, meta] = await Promise.all([reader.settings(), reader.companyMetadata()]);
 
   const companyInfo =
     typeof settings.company_info === 'object' && settings.company_info !== null
       ? (settings.company_info as Record<string, unknown>)
       : undefined;
-  const currencyObj =
-    typeof settings.default_currency === 'object' && settings.default_currency !== null
-      ? (settings.default_currency as Record<string, unknown>)
-      : undefined;
 
   const companyName =
     readText(companyInfo?.company_name_in_reports) ??
     readText(companyInfo?.company_name) ??
-    config.companyId ??
-    'Powersoft365';
-  const currency = readText(currencyObj?.currency_code_365);
+    meta.sourceCompanyId;
+  const currency = meta.defaultCurrency ?? undefined;
   const storeCode = readText(settings.store_code_365);
   const stationCode = readText(settings.station_code_365);
 

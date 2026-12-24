@@ -2,9 +2,9 @@ import type { IPowersoft365Config } from '../config';
 import {
   ACCOUNTS_MAX_PAGE_SIZE,
   CACHE_TTL_MS,
+  COMPANY_ID_CONFIG_FIELD,
   REFERENCE_CACHE_TTL_MS,
   REQUEST_PASSWORD_CONFIG_FIELD,
-  SOURCE_SYSTEM,
 } from '../constants';
 import {
   Powersoft365Client,
@@ -49,28 +49,30 @@ function asArrayOfObjects(value: unknown, label: string): PowersoftObject[] {
  * `list_payment_types`, `list_accounting_transactions_types`, `list_accounts`)
  * are cached for {@link REFERENCE_CACHE_TTL_MS}; transactional datasets use
  * {@link CACHE_TTL_MS}.
+ *
+ * Cached reads take no caller `AbortSignal` on purpose: concurrent callers
+ * share one in-flight upstream load, and cancelling one caller must not abort
+ * the fetch for the others. Each datasource call stops waiting independently
+ * via `awaitWithSignal`.
  */
 export class Powersoft365Reader {
   readonly client: Powersoft365Client;
 
-  constructor(
-    readonly config: IPowersoft365Config,
-    readonly signal?: AbortSignal,
-  ) {
+  constructor(readonly config: IPowersoft365Config) {
     this.client = new Powersoft365Client(config);
   }
 
-  async testConnection(): Promise<void> {
-    await this.client.get('/test_connection', {}, { includeToken: false, signal: this.signal });
+  async testConnection(signal?: AbortSignal): Promise<void> {
+    await this.client.get('/test_connection', {}, { includeToken: false, signal });
   }
 
-  async testLogin(): Promise<void> {
-    await this.client.get('/test_login', {}, { includeToken: true, signal: this.signal });
+  async testLogin(signal?: AbortSignal): Promise<void> {
+    await this.client.get('/test_login', {}, { includeToken: true, signal });
   }
 
   settings(): Promise<PowersoftObject> {
     return this.client.cachedRead('settings', REFERENCE_CACHE_TTL_MS, async () => {
-      const response = await this.client.get('/settings', {}, { signal: this.signal });
+      const response = await this.client.get('/settings');
       const settings = asObject(response.settings);
       if (settings === undefined) {
         throw new Error('Powersoft365 response for GET /settings is missing "settings" object');
@@ -87,8 +89,12 @@ export class Powersoft365Reader {
       this.config.companyId ??
       asNonEmptyString(companyInfo?.vat_registration_number) ??
       asNonEmptyString(companyInfo?.tax_identification_number) ??
-      asNonEmptyString(settings.store_code_365) ??
-      SOURCE_SYSTEM;
+      asNonEmptyString(settings.store_code_365);
+    if (sourceCompanyId === null) {
+      throw new Error(
+        `Powersoft365 GET /settings did not return a company identifier (vat_registration_number, tax_identification_number, or store_code_365) — set "${COMPANY_ID_CONFIG_FIELD}" in the connection settings`,
+      );
+    }
     const defaultCurrency = asNonEmptyString(defaultCurrencyObj?.currency_code_365);
     const rawDecimals = settings.total_decimals;
     const totalDecimals =
@@ -115,7 +121,7 @@ export class Powersoft365Reader {
         listField: 'list_accounts',
         countField: 'total_accounts',
         pageSize,
-        signal: this.signal,
+        narrowHint: `raise max_pages (POST /list_accounts caps page_size at ${ACCOUNTS_MAX_PAGE_SIZE})`,
       }),
     );
   }
@@ -128,43 +134,34 @@ export class Powersoft365Reader {
         query: { active_type: 'all' },
         listField: 'list_banks',
         countField: 'total_count_list_banks',
-        signal: this.signal,
       }),
     );
   }
 
   currencies(): Promise<PowersoftObject[]> {
     return this.client.cachedRead('currencies', REFERENCE_CACHE_TTL_MS, async () => {
-      const response = await this.client.get('/list_currencies', {}, { signal: this.signal });
+      const response = await this.client.get('/list_currencies');
       return asArrayOfObjects(response.list_currencies, 'list_currencies');
     });
   }
 
   vatRates(): Promise<PowersoftObject[]> {
     return this.client.cachedRead('vat:all', REFERENCE_CACHE_TTL_MS, async () => {
-      const response = await this.client.get('/list_vat', { active_type: 'all' }, { signal: this.signal });
+      const response = await this.client.get('/list_vat', { active_type: 'all' });
       return asArrayOfObjects(response.list_vat, 'list_vat');
     });
   }
 
   paymentTypes(): Promise<PowersoftObject[]> {
     return this.client.cachedRead('payment_types:all', REFERENCE_CACHE_TTL_MS, async () => {
-      const response = await this.client.get(
-        '/list_payment_types',
-        { active_type: 'all' },
-        { signal: this.signal },
-      );
+      const response = await this.client.get('/list_payment_types', { active_type: 'all' });
       return asArrayOfObjects(response.list_payment_types, 'list_payment_types');
     });
   }
 
   accountingTransactionTypes(): Promise<PowersoftObject[]> {
     return this.client.cachedRead('accounting_transaction_types', REFERENCE_CACHE_TTL_MS, async () => {
-      const response = await this.client.get(
-        '/list_accounting_transactions_types',
-        {},
-        { signal: this.signal },
-      );
+      const response = await this.client.get('/list_accounting_transactions_types');
       return asArrayOfObjects(response.list_transactions_types, 'list_transactions_types');
     });
   }
@@ -182,7 +179,6 @@ export class Powersoft365Reader {
         },
         listField: 'list_customers',
         countField: 'total_count_list_customers',
-        signal: this.signal,
       }),
     );
   }
@@ -205,7 +201,7 @@ export class Powersoft365Reader {
         },
         listField: 'list_receipts',
         countField: 'total_count_receipts',
-        signal: this.signal,
+        narrowHint: 'narrow the date filter or raise max_pages / page_size',
       }),
     );
   }
@@ -221,7 +217,6 @@ export class Powersoft365Reader {
         },
         listField: 'list_journal_entries',
         countField: 'total_count_list_journal_entries',
-        signal: this.signal,
       }),
     );
   }
@@ -242,7 +237,6 @@ export class Powersoft365Reader {
         },
         listField: 'list_transactions',
         countField: 'total_count_list_transactions',
-        signal: this.signal,
       }),
     );
   }
@@ -275,7 +269,7 @@ export class Powersoft365Reader {
         },
         listField: 'list_sales',
         countField: 'total_count_list_sales',
-        signal: this.signal,
+        narrowHint: 'narrow the date filter or raise max_pages / page_size',
       }),
     );
   }
@@ -299,7 +293,7 @@ export class Powersoft365Reader {
         },
         listField: 'list_invoices',
         countField: 'total_count_list_invoices',
-        signal: this.signal,
+        narrowHint: 'narrow the date filter or raise max_pages / page_size',
       }),
     );
   }

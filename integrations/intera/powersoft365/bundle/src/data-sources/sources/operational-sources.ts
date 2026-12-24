@@ -19,9 +19,8 @@ export const salesSource: IPowersoft365SourceDefinition = {
   id: 'ps_sales',
   name: 'Sales by Item',
   description:
-    'Daily item-level sales, cost, VAT, and profit from `POST /list_sales` (`is_summary=false`, weighted average cost). Requires the optional `request_password_365` secret in connection settings. Native datasource kept separate from accounting revenue.',
+    'Daily item-level sales, cost, VAT, and profit from `POST /list_sales` (`is_summary=false`, weighted average cost). Requires the optional `request_password_365` secret in connection settings. Aggregated native report with no stable row identity; kept separate from accounting revenue.',
   fields: [
-    text('sale_row_id', 'Sale row ID', { identity: true }),
     date('sale_date_local', 'Sale date (local)'),
     text('item_code_365', 'Item code'),
     text('item_name', 'Item name'),
@@ -46,26 +45,20 @@ export const salesSource: IPowersoft365SourceDefinition = {
     const [salesRes, meta] = await Promise.all([reader.sales(window), reader.companyMetadata()]);
     const sys = systemValues(meta, readAtIso);
 
-    return salesRes.items.map((row, index) => {
-      const saleDate = psDate(row.sale_date_local);
-      const itemCode = codeStr(row.item_code_365);
-      const saleRowId = `${saleDate ?? 'summary'}:${itemCode ?? index}`;
-      return {
-        sale_row_id: saleRowId,
-        sale_date_local: saleDate,
-        item_code_365: itemCode,
-        item_name: str(row.item_name),
-        qty_sold: num(row.qty_sold),
-        total_cost: num(row.total_cost),
-        total_net: num(row.total_net),
-        total_discount: num(row.total_discount),
-        total_before_vat: num(row.total_before_vat),
-        total_vat: num(row.total_vat),
-        total_gross: num(row.total_gross),
-        total_profit: num(row.total_profit),
-        ...sys,
-      };
-    });
+    return salesRes.items.map((row) => ({
+      sale_date_local: psDate(row.sale_date_local),
+      item_code_365: codeStr(row.item_code_365),
+      item_name: str(row.item_name),
+      qty_sold: num(row.qty_sold),
+      total_cost: num(row.total_cost),
+      total_net: num(row.total_net),
+      total_discount: num(row.total_discount),
+      total_before_vat: num(row.total_before_vat),
+      total_vat: num(row.total_vat),
+      total_gross: num(row.total_gross),
+      total_profit: num(row.total_profit),
+      ...sys,
+    }));
   },
 };
 
