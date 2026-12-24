@@ -9,6 +9,7 @@ import {
   FROM_EMAIL_SETTING,
   FROM_NAME_SETTING,
   ICON_FILE,
+  IMPLICIT_TLS_SMTP_PORT,
   INTEGRATION_CONTRACT,
   INTEGRATION_ID,
   INTEGRATION_NAME,
@@ -163,6 +164,7 @@ export const manifest: IIntegrationManifest = {
           },
           kind: 'string',
           defaultValue: DEFAULT_FROM_NAME,
+          advanced: true,
         },
         {
           name: REPLY_TO_SETTING,
@@ -172,6 +174,7 @@ export const manifest: IIntegrationManifest = {
             ru: 'Необязательный адрес, на который должны приходить ответы.',
           },
           kind: 'string',
+          advanced: true,
         },
         {
           name: SUBJECT_PREFIX_SETTING,
@@ -182,6 +185,63 @@ export const manifest: IIntegrationManifest = {
           },
           kind: 'string',
           defaultValue: DEFAULT_SUBJECT_PREFIX,
+          advanced: true,
+        },
+      ],
+      presets: [
+        {
+          key: 'microsoft-365',
+          label: 'Microsoft 365',
+          description: {
+            en: 'SMTP AUTH must be enabled for the mailbox; with multi-factor sign-in use an app password.',
+            ru: 'Для ящика должна быть включена отправка по SMTP (SMTP AUTH); при двухфакторном входе нужен пароль приложения.',
+          },
+          values: {
+            [SMTP_HOST_SETTING]: 'smtp.office365.com',
+            [SMTP_PORT_SETTING]: DEFAULT_SMTP_PORT,
+            [SMTP_SECURITY_SETTING]: SMTP_SECURITY_STARTTLS,
+            [SMTP_AUTH_TYPE_SETTING]: SMTP_AUTH_PASSWORD,
+          },
+        },
+        {
+          key: 'google-workspace',
+          label: 'Google Workspace',
+          description: {
+            en: 'Use a Google app password, not the account password.',
+            ru: 'Нужен пароль приложения Google, а не пароль от аккаунта.',
+          },
+          values: {
+            [SMTP_HOST_SETTING]: 'smtp.gmail.com',
+            [SMTP_PORT_SETTING]: DEFAULT_SMTP_PORT,
+            [SMTP_SECURITY_SETTING]: SMTP_SECURITY_STARTTLS,
+            [SMTP_AUTH_TYPE_SETTING]: SMTP_AUTH_PASSWORD,
+          },
+        },
+        {
+          key: 'zoho-mail',
+          label: 'Zoho Mail',
+          description: {
+            en: 'Server: smtppro.zoho.com for an organization domain (smtppro.zoho.eu in the EU), smtp.zoho.com for a personal mailbox.',
+            ru: 'Сервер: smtppro.zoho.com для домена организации (в ЕС — smtppro.zoho.eu), smtp.zoho.com для личного ящика.',
+          },
+          values: {
+            [SMTP_PORT_SETTING]: IMPLICIT_TLS_SMTP_PORT,
+            [SMTP_SECURITY_SETTING]: SMTP_SECURITY_TLS,
+            [SMTP_AUTH_TYPE_SETTING]: SMTP_AUTH_PASSWORD,
+          },
+        },
+        {
+          key: 'amazon-ses',
+          label: 'Amazon SES',
+          description: {
+            en: 'Server: email-smtp.<region>.amazonaws.com. Username and password are the SES SMTP credentials, not IAM access keys.',
+            ru: 'Сервер: email-smtp.<регион>.amazonaws.com. Логин и пароль — SMTP-учётные данные SES, а не ключи доступа IAM.',
+          },
+          values: {
+            [SMTP_PORT_SETTING]: DEFAULT_SMTP_PORT,
+            [SMTP_SECURITY_SETTING]: SMTP_SECURITY_STARTTLS,
+            [SMTP_AUTH_TYPE_SETTING]: SMTP_AUTH_PASSWORD,
+          },
         },
       ],
       user_settings: [

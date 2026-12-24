@@ -4,7 +4,7 @@ export const INTEGRATION_ID = 'email-transport';
 export const INTEGRATION_NAME = 'Email (SMTP)';
 export const INTEGRATION_CONTRACT = 2;
 export const ICON_FILE = 'assets/icon.svg';
-export const INTEGRATION_VERSION = '1.0.0';
+export const INTEGRATION_VERSION = '1.1.0';
 export const DIRECT_API_KIND = 'direct_api';
 export const DEFAULT_CACHE_TTL_SEC = 60;
 
@@ -39,6 +39,7 @@ export type TSmtpAuthType =
   | typeof SMTP_AUTH_NONE;
 
 export const DEFAULT_SMTP_PORT = 587;
+export const IMPLICIT_TLS_SMTP_PORT = 465;
 export const DEFAULT_FROM_NAME = 'INTERA Notifications';
 export const DEFAULT_SUBJECT_PREFIX = '[INTERA]';
 export const DEFAULT_MESSAGE_ID_DOMAIN = 'intera.local';

@@ -1,7 +1,7 @@
 {
   "name": "@intera/email-transport",
   "private": true,
-  "version": "1.0.0",
+  "version": "1.1.0",
   "scripts": {
     "build": "npm run clean && node ../../../../scripts/build-bundle.mjs",
     "test": "npm run build && node ../../../../scripts/build-bundle.mjs --entry test/harness.ts --outfile test/dist/harness.cjs && node --test test/*.test.mjs",
