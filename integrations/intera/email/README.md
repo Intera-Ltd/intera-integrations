@@ -152,7 +152,8 @@ DNS so notifications are not filtered as spam.
   password** (use an App Password if the mail provider enforces MFA).
 - **Connection test passes, but `sendMessage` fails on `MAIL FROM` (`550`/`553`):**
   The SMTP server accepted login, but the authenticated account is not allowed
-  to send from **Sender email**.
+  to send from **Sender email**. Microsoft 365 returns such mail with
+  `5.7.60`: grant the account the **Send As** permission for that mailbox.
 - **Delivered mail shows the authenticated mailbox address or a different sender name:**
   Some providers (such as Google Workspace) silently rewrite `From` to the
   authenticated SMTP account unless a Send-As alias or SMTP relay is

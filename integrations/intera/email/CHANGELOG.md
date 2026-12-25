@@ -14,9 +14,10 @@ version follows [Semantic Versioning](https://semver.org/).
 - `Sender name`, `Reply-To email` and `Subject prefix` are marked `advanced`,
   so INTERA folds them under «Advanced». INTERA versions without presets or
   `advanced` show the form as before.
-- Documented that corporate mail servers and email clients (such as Google
-  Workspace and Microsoft 365/Exchange) may rewrite `Sender email` or override
-  `Sender name` with the mailbox directory/contact name.
+- Documented what happens when `Sender email` differs from the SMTP account:
+  Google Workspace rewrites it, Microsoft 365 returns the message with error
+  `5.7.60` unless the mailbox has the Send As permission. Email clients may show
+  the mailbox directory/contact name instead of `Sender name`.
 
 ## [1.0.0] - 2026-12-23
 
