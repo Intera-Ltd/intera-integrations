@@ -14,7 +14,7 @@ are implemented directly on Node's built-in `node:net`, `node:tls`, and
 | --- | --- |
 | Catalog id | `intera.email` |
 | Runtime id | `email-transport` |
-| Version | 1.0.0 |
+| Version | 1.1.0 |
 | Integration Contract | 2 |
 | Lowest INTERA version | 0.6.454 |
 | License | Apache-2.0 |
@@ -36,9 +36,16 @@ Transport settings (filled in by an administrator):
 | `smtp_username` | `string` | when `password` | — | SMTP login (visible and required only when `smtp_auth_type` is `password`). |
 | `smtp_password` | `secret` | when `password` | — | SMTP password or App Password, stored encrypted by INTERA. |
 | `from_email` | `string` | yes | — | Sender address used in `From` and SMTP `MAIL FROM`. |
-| `from_name` | `string` | no | `INTERA Notifications` | Optional sender display name. |
-| `reply_to` | `string` | no | — | Optional `Reply-To` email address. |
-| `subject_prefix` | `string` | no | `[INTERA]` | Optional prefix prepended to subjects before `[SEVERITY]`. |
+| `from_name` | `string` | no (advanced) | `INTERA Notifications` | Optional sender display name (may be overridden by corporate mail servers or client address books). |
+| `reply_to` | `string` | no (advanced) | — | Optional `Reply-To` email address. |
+| `subject_prefix` | `string` | no (advanced) | `[INTERA]` | Optional prefix prepended to subjects before `[SEVERITY]`. |
+
+Service presets (`messaging_transport_providers[].presets`) are provided for
+**Microsoft 365**, **Google Workspace**, **Zoho Mail**, and **Amazon SES**:
+picking one fills in port (`587`), `STARTTLS`, and `password` authentication
+(plus `smtp_host` for Microsoft 365 and Google Workspace) and folds preset and
+`advanced` fields under **Advanced** in INTERA `0.6.475+`. Older INTERA versions
+ignore `presets` and `advanced` and show the full form as before.
 
 User settings (filled in by each recipient in **Profile → Notifications**):
 
@@ -123,8 +130,9 @@ administrator's language, keeping the sanitized English message as fallback.
 | --- | --- | --- | --- | --- |
 | Corporate SMTP | `smtp.example.com` | `587` / `465` | `STARTTLS` / `Implicit TLS` | `Password` |
 | Trusted Corporate Relay | `relay.example.com` | `587` / `25` | `STARTTLS` | `None` |
+| Microsoft 365 | `smtp.office365.com` | `587` | `STARTTLS` | `Password` (SMTP AUTH / App Password) |
 | Amazon SES | `email-smtp.<region>.amazonaws.com` | `587` / `465` | `STARTTLS` / `Implicit TLS` | `Password` (SES SMTP credentials) |
-| Zoho Mail | `smtp.zoho.com` (or `.eu`) | `587` / `465` | `STARTTLS` / `Implicit TLS` | `Password` (App Password) |
+| Zoho Mail | `smtppro.zoho.com` (`.eu` in EU) or `smtp.zoho.com` (personal) | `587` / `465` | `STARTTLS` / `Implicit TLS` | `Password` (App Password) |
 | Google Workspace | `smtp.gmail.com` or `smtp-relay.gmail.com` | `587` / `465` | `STARTTLS` / `Implicit TLS` | `Password` (App Password) or Relay |
 | Mailgun / SendGrid / Postmark | Provider SMTP endpoint | `587` / `465` | `STARTTLS` / `Implicit TLS` | `Password` (SMTP credentials) |
 
@@ -145,6 +153,13 @@ DNS so notifications are not filtered as spam.
 - **Connection test passes, but `sendMessage` fails on `MAIL FROM` (`550`/`553`):**
   The SMTP server accepted login, but the authenticated account is not allowed
   to send from **Sender email**.
+- **Delivered mail shows the authenticated mailbox address or a different sender name:**
+  Some providers (such as Google Workspace) silently rewrite `From` to the
+  authenticated SMTP account unless a Send-As alias or SMTP relay is
+  configured, and corporate mail clients (Outlook/Exchange, Google Contacts)
+  may show the mailbox's directory or contact name instead of **Sender name**.
+  Configure Send-As / SMTP Relay or adjust the mailbox display name on the mail
+  server side.
 - **User channel reports no deliverable profile email:** The INTERA account has
   a placeholder/missing login email; either update the user's profile email or
   turn off **Use email address from my INTERA profile** and enter an address.
@@ -152,7 +167,7 @@ DNS so notifications are not filtered as spam.
 ## Limitations
 
 - Outbound personal notifications only (no inbound mail polling, bounce
-  processing, or OAuth 2.0 XOAUTH2 token flow in v1.0.0).
+  processing, or OAuth 2.0 XOAUTH2 token flow yet).
 - A successful SMTP `250` reply confirms the mail server accepted the message
   for queuing/relay; final inbox delivery depends on downstream mail systems
   and DNS authentication (SPF/DKIM/DMARC).
