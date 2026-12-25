@@ -56,6 +56,16 @@ export interface IMessagingTransportSettingField {
   optionLabels?: Record<string, TManifestText>;
   defaultValue?: string | number | boolean;
   visibleWhen?: IMessagingTransportSettingCondition;
+  /** Rare setting with a sensible default: INTERA folds it under «Advanced». */
+  advanced?: boolean;
+}
+
+/** Ready-made `global_settings` values for a well-known SMTP service. */
+export interface IMessagingTransportSettingsPreset {
+  key: string;
+  label: TManifestText;
+  description?: TManifestText;
+  values: Record<string, string | number | boolean>;
 }
 
 export interface IMessagingTransportProviderManifest {
@@ -64,6 +74,7 @@ export interface IMessagingTransportProviderManifest {
   description: TManifestText;
   global_settings?: IMessagingTransportSettingField[];
   user_settings?: IMessagingTransportSettingField[];
+  presets?: IMessagingTransportSettingsPreset[];
 }
 
 export interface IIntegrationManifest {

@@ -4,7 +4,7 @@ export const INTEGRATION_ID = 'email-transport';
 export const INTEGRATION_NAME = 'Email (SMTP)';
 export const INTEGRATION_CONTRACT = 2;
 export const ICON_FILE = 'assets/icon.svg';
-export const INTEGRATION_VERSION = '1.0.0';
+export const INTEGRATION_VERSION = '1.1.0';
 export const DIRECT_API_KIND = 'direct_api';
 export const DEFAULT_CACHE_TTL_SEC = 60;
 

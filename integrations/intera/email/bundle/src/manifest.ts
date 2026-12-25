@@ -148,8 +148,8 @@ export const manifest: IIntegrationManifest = {
           name: FROM_EMAIL_SETTING,
           label: { en: 'Sender email', ru: 'Email отправителя' },
           description: {
-            en: 'Mailbox address used in From and SMTP MAIL FROM (e.g. notifications@example.com).',
-            ru: 'Адрес отправителя в заголовке From и MAIL FROM (например, notifications@example.com).',
+            en: 'Mailbox address used in From and SMTP MAIL FROM (e.g. notifications@example.com). Some providers (e.g. Google Workspace) rewrite From to the authenticated account unless a Send-As alias or relay is configured.',
+            ru: 'Адрес отправителя в заголовке From и MAIL FROM (например, notifications@example.com). Некоторые провайдеры (например, Google Workspace) подменяют From на адрес учётной записи SMTP, если не настроен псевдоним (Send mail as) или релей.',
           },
           kind: 'string',
           required: true,
@@ -158,11 +158,12 @@ export const manifest: IIntegrationManifest = {
           name: FROM_NAME_SETTING,
           label: { en: 'Sender name', ru: 'Имя отправителя' },
           description: {
-            en: 'Optional display name shown in email clients next to the sender address.',
-            ru: 'Необязательное отображаемое имя отправителя в почтовых клиентах.',
+            en: 'Optional display name shown in email clients next to the sender address. Corporate mail servers and clients (Google Workspace, Microsoft 365/Exchange) may replace it with the mailbox directory or contact name.',
+            ru: 'Необязательное отображаемое имя отправителя в почтовых клиентах. Корпоративные почтовые серверы и клиенты (Google Workspace, Microsoft 365/Exchange) могут подменять его именем ящика из адресной книги или контактов.',
           },
           kind: 'string',
           defaultValue: DEFAULT_FROM_NAME,
+          advanced: true,
         },
         {
           name: REPLY_TO_SETTING,
@@ -172,6 +173,7 @@ export const manifest: IIntegrationManifest = {
             ru: 'Необязательный адрес, на который должны приходить ответы.',
           },
           kind: 'string',
+          advanced: true,
         },
         {
           name: SUBJECT_PREFIX_SETTING,
@@ -182,6 +184,63 @@ export const manifest: IIntegrationManifest = {
           },
           kind: 'string',
           defaultValue: DEFAULT_SUBJECT_PREFIX,
+          advanced: true,
+        },
+      ],
+      presets: [
+        {
+          key: 'microsoft-365',
+          label: 'Microsoft 365',
+          description: {
+            en: 'SMTP AUTH must be enabled for the mailbox; with multi-factor sign-in use an app password.',
+            ru: 'Для ящика должна быть включена отправка по SMTP (SMTP AUTH); при двухфакторном входе нужен пароль приложения.',
+          },
+          values: {
+            [SMTP_HOST_SETTING]: 'smtp.office365.com',
+            [SMTP_PORT_SETTING]: DEFAULT_SMTP_PORT,
+            [SMTP_SECURITY_SETTING]: SMTP_SECURITY_STARTTLS,
+            [SMTP_AUTH_TYPE_SETTING]: SMTP_AUTH_PASSWORD,
+          },
+        },
+        {
+          key: 'google-workspace',
+          label: 'Google Workspace',
+          description: {
+            en: 'Use a Google app password, not the account password.',
+            ru: 'Нужен пароль приложения Google, а не пароль от аккаунта.',
+          },
+          values: {
+            [SMTP_HOST_SETTING]: 'smtp.gmail.com',
+            [SMTP_PORT_SETTING]: DEFAULT_SMTP_PORT,
+            [SMTP_SECURITY_SETTING]: SMTP_SECURITY_STARTTLS,
+            [SMTP_AUTH_TYPE_SETTING]: SMTP_AUTH_PASSWORD,
+          },
+        },
+        {
+          key: 'zoho-mail',
+          label: 'Zoho Mail',
+          description: {
+            en: 'Server: smtppro.zoho.com for an organization domain (smtppro.zoho.eu in the EU), smtp.zoho.com for a personal mailbox. Uses port 587 with STARTTLS (you can switch to 465 / Implicit TLS under Advanced).',
+            ru: 'Сервер: smtppro.zoho.com для домена организации (в ЕС — smtppro.zoho.eu), smtp.zoho.com для личного ящика. Использует порт 587 с STARTTLS (при необходимости можно переключить на 465 / Implicit TLS в «Дополнительно»).',
+          },
+          values: {
+            [SMTP_PORT_SETTING]: DEFAULT_SMTP_PORT,
+            [SMTP_SECURITY_SETTING]: SMTP_SECURITY_STARTTLS,
+            [SMTP_AUTH_TYPE_SETTING]: SMTP_AUTH_PASSWORD,
+          },
+        },
+        {
+          key: 'amazon-ses',
+          label: 'Amazon SES',
+          description: {
+            en: 'Server: email-smtp.<region>.amazonaws.com. Username and password are the SES SMTP credentials, not IAM access keys.',
+            ru: 'Сервер: email-smtp.<регион>.amazonaws.com. Логин и пароль — SMTP-учётные данные SES, а не ключи доступа IAM.',
+          },
+          values: {
+            [SMTP_PORT_SETTING]: DEFAULT_SMTP_PORT,
+            [SMTP_SECURITY_SETTING]: SMTP_SECURITY_STARTTLS,
+            [SMTP_AUTH_TYPE_SETTING]: SMTP_AUTH_PASSWORD,
+          },
         },
       ],
       user_settings: [

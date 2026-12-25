@@ -100,7 +100,7 @@ describe('Bundle contract and manifest', () => {
   test('exports manifest, empty dataSources, and messagingTransports.email without user_link hooks', () => {
     assert.equal(builtBundle.manifest.id, 'email-transport');
     assert.equal(builtBundle.manifest.name, 'Email (SMTP)');
-    assert.equal(builtBundle.manifest.version, '1.0.0');
+    assert.equal(builtBundle.manifest.version, '1.1.0');
     assert.equal(builtBundle.manifest.compatibility.integration_contract, 2);
     assert.deepEqual(builtBundle.dataSources, []);
     assert.deepEqual(builtBundle.getDataSources(), []);
@@ -147,6 +147,56 @@ describe('Bundle contract and manifest', () => {
       equals: ['password'],
     });
     assert.equal(globalByName.get('smtp_password').kind, 'secret');
+
+    for (const name of ['from_name', 'reply_to', 'subject_prefix']) {
+      assert.equal(globalByName.get(name).advanced, true, name);
+    }
+    for (const name of ['smtp_host', 'smtp_username', 'from_email']) {
+      assert.equal(globalByName.get(name).advanced, undefined, name);
+    }
+
+    assert.deepEqual(
+      provider.presets.map((preset) => preset.key),
+      ['microsoft-365', 'google-workspace', 'zoho-mail', 'amazon-ses'],
+    );
+    for (const preset of provider.presets) {
+      assert.ok(preset.description?.ru, preset.key);
+      for (const [name, value] of Object.entries(preset.values)) {
+        const field = globalByName.get(name);
+        assert.ok(field, `${preset.key}.${name}`);
+        assert.notEqual(field.kind, 'secret');
+        if (field.kind === 'enum') assert.ok(field.options.includes(value));
+        else assert.equal(typeof value, field.kind);
+      }
+    }
+    const presetsByKey = new Map(
+      provider.presets.map((preset) => [preset.key, preset]),
+    );
+    assert.deepEqual(presetsByKey.get('microsoft-365').values, {
+      smtp_host: 'smtp.office365.com',
+      smtp_port: 587,
+      smtp_security: 'starttls',
+      smtp_auth_type: 'password',
+    });
+    assert.deepEqual(presetsByKey.get('google-workspace').values, {
+      smtp_host: 'smtp.gmail.com',
+      smtp_port: 587,
+      smtp_security: 'starttls',
+      smtp_auth_type: 'password',
+    });
+    // Presets without smtp_host must stay on field defaults so Core's
+    // matchingPreset() does not falsely classify custom SMTP servers as them.
+    for (const key of ['zoho-mail', 'amazon-ses']) {
+      const preset = presetsByKey.get(key);
+      assert.equal(preset.values.smtp_host, undefined, key);
+      for (const [name, value] of Object.entries(preset.values)) {
+        assert.equal(
+          value,
+          globalByName.get(name).defaultValue,
+          `${key}.${name} must match field default when smtp_host is omitted`,
+        );
+      }
+    }
 
     const userByName = new Map(
       provider.user_settings.map((field) => [field.name, field]),
